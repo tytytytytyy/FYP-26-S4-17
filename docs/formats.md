@@ -1,42 +1,155 @@
-# Agreed data formats (draft, confirm at sprint planning on 28 Nov)
+# Agreed data formats and API list (v1, 28 Nov 2026)
 
-The code version of these lives in `backend/app/schemas.py`. Change both together.
+The code version of the data formats is in `backend/app/schemas.py`. Change both together, in the same pull request.
+The data format is JSON over HTTPS (REST) plus one WebSocket for live updates. CSV is used only for exports.
+All times are UTC in ISO 8601 (`2026-12-01T10:00:00Z`). Errors always come back as `{"detail": "message"}`.
 
-## Flow (sensor to backend)
+## 1. Flow (sensor to backend)
+
+The sensor sends flows in batches, with its key in a header. The backend finds the sensor from the key,
+so there is no `sensor_id` in the body.
+
+`POST /api/flows`  header `X-Sensor-Key: <key>`
 
 ```json
 {
-  "sensor_id": "sensor-1",
-  "src_ip": "10.0.0.5",
-  "dst_ip": "10.0.0.9",
-  "src_port": 51514,
-  "dst_port": 22,
-  "protocol": 6,
-  "timestamp": "2026-12-01T10:00:00Z",
-  "duration_ms": 1200.5,
-  "features": { "Flow Bytes/s": 5321.2, "Total Fwd Packets": 14 }
+  "flows": [
+    {
+      "flow_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "src_ip": "10.0.0.5",
+      "dst_ip": "10.0.0.9",
+      "src_port": 51514,
+      "dst_port": 22,
+      "protocol": 6,
+      "start_time": "2026-12-01T10:00:00Z",
+      "duration_ms": 1200.5,
+      "total_bytes": 18234,
+      "features": { "Flow Bytes/s": 5321.2, "Total Fwd Packets": 14 }
+    }
+  ]
 }
 ```
 
-## Alert (backend to dashboard, also sent over the WebSocket)
+- `flow_id`: random UUID made by the sensor. The backend skips IDs it already has, so resending a batch is safe.
+- `protocol`: IANA number (6 = TCP, 17 = UDP, 1 = ICMP).
+- `features`: the CICFlowMeter columns the model uses, named exactly as in CIC-IDS2017 (Khalis owns the list).
+- Batching: send every 2 seconds or every 100 flows, whichever comes first. At most 500 flows per request.
+- Offline: if a send fails, save the batch to a local file and resend the oldest batches first when the backend is back.
+
+Replies: `202 {"received": 100, "duplicates": 0}`. Unknown or revoked key: `401`. Bad format: `422`. Over 500 flows: `413`.
+
+## 2. Heartbeat (sensor to backend, every 30 s)
+
+`POST /api/sensors/heartbeat`  header `X-Sensor-Key: <key>`
+
+```json
+{ "version": "0.1.0", "buffered_flows": 0 }
+```
+
+Reply `200 {"status": "ok"}`. A sensor with no heartbeat for 3 minutes shows as **Offline**.
+
+## 3. Alert (backend to dashboard, REST and WebSocket)
+
+`GET /api/alerts`, `GET /api/alerts/{id}` and the WebSocket all use this same shape.
 
 ```json
 {
   "id": 101,
   "created_at": "2026-12-01T10:00:03Z",
-  "severity": "high",
+  "severity": "High",
   "confidence": 0.92,
   "detection_type": "Known attack",
   "attack_category": "Brute Force",
+  "mitre": { "tactic": "Credential Access", "technique": "T1110 Brute Force" },
+  "explanation": [ { "feature": "Flow Bytes/s", "impact": 0.31 } ],
   "status": "New",
+  "assigned_to": null,
   "disposition": null,
   "disposition_reason": null,
-  "assigned_to": null,
-  "flow": { "...": "the Flow above" }
+  "closed_at": null,
+  "sensors": ["Office gateway"],
+  "flow": { "...": "the flow from section 1" }
 }
 ```
 
-- `severity`: low, medium, high, critical
-- `detection_type`: "Known attack" (Random Forest) or "Anomaly" (Isolation Forest, no attack_category)
-- `status`: New, In progress, Escalated, Closed
-- `disposition`: True Positive, Benign Positive, False Positive (set when closing)
+- `severity`: Low, Medium, High, Critical
+- `detection_type`: "Known attack" (Random Forest) or "Anomaly" (Isolation Forest; `attack_category` and `mitre` are null)
+- `mitre`: from a lookup table per attack category
+- `explanation`: SHAP top features, highest impact first. May be null until SHAP is built; the frontend must handle null.
+- `status`: New, In Progress, On Hold, Escalated, Closed (exactly as in the PRD)
+- `assigned_to`: null, or `{"id": 3, "name": "Leika"}`
+- `disposition`: True Positive, Benign Positive, False Positive. Set only when closing, and `disposition_reason` is then required.
+- `sensors`: names of every sensor that saw this flow (the PRD merges duplicates from two sensors into one alert)
+
+## 4. WebSocket messages
+
+Connect: `ws://localhost:8000/ws/alerts?token=<JWT>` (`wss://` once deployed). Every message has a `type` and `data`:
+
+| type | data | Used by |
+| --- | --- | --- |
+| `alert.created` | Alert | Alert queue (new row appears) |
+| `alert.updated` | Alert | Queue and details (status, assignee, disposition changed) |
+| `sensor.status` | `{"sensor_id", "name", "status": "Online"/"Offline", "last_seen"}` | Sensors page |
+| `traffic.tick` | `{"sensor_id", "flows_per_sec", "alerts_last_min"}` every 5 s | Live Traffic panel |
+
+## 5. Login and roles
+
+`Authorization: Bearer <JWT>` on every request except sign-up, verify, login and password reset.
+Roles (from the PRD): `owner`, `analyst`, `senior_analyst`, `it_admin`, `ml_engineer`, `admin`.
+Trial is a workspace state (`plan: "trial"`, `trial_ends_at`), not a role.
+
+## 6. API list
+
+Every path starts with `/api` except `/health` and `/ws/alerts`. Lists take `?page=1&page_size=50` and return `{"items": [...], "total": 123}`.
+Owners and dates match the Taiga Sprint 4 stories (both scripts).
+
+### Sprint 4 must-have: merged by 7 Dec
+
+| Method and path | What it does | Use case | Owner |
+| --- | --- | --- | --- |
+| GET `/health` | `{"status": "ok"}` (already in the skeleton) | - | Tai |
+| POST `/api/auth/trial` | Start free trial: company, name, email, password. Sends verify email | UC-UU-02 | Tai |
+| GET `/api/auth/verify?token=` | Verify email | UC-UU-04 | Tai |
+| POST `/api/auth/login` | Returns `{access_token, role}`. Locks for 15 min after 5 failed tries | UC-SU-01 | Tai |
+| POST `/api/auth/logout` | Log out | UC-SU-02 | Tai |
+| POST `/api/auth/forgot-password`, `/api/auth/reset-password` | Reset password (all roles) | SU/AD/ML-03 | Tai |
+| GET, PATCH `/api/me` | View/update own profile: `{id, name, email, role, workspace: {plan, trial_ends_at}}` | SU/AD/ML-04, 05 | Tai |
+| POST `/api/me/password` | Change password `{current_password, new_password}` | SU/AD/ML-06 | Tai |
+| POST `/api/sensors` | Connect sensor `{name}`. Returns `{id, name, sensor_key}`; key shown once only. Trial limit 1 sensor (`403`) | UC-SU-07 | Leika |
+| GET `/api/sensors` | List sensors: name, status, last heartbeat, flows received | UC-SU-27 | Leika |
+| PATCH `/api/sensors/{id}` | Rename `{name}` | UC-SU-28 | Leika |
+| DELETE `/api/sensors/{id}` | Delete sensor (its key stops working at once) | UC-SU-29 | Leika |
+| POST `/api/flows` | Ingest flows (section 1) | UC-SU-07 | Leika |
+| POST `/api/sensors/heartbeat` | Heartbeat (section 2) | UC-SU-27 | Leika |
+| GET, PUT `/api/settings/thresholds` | Workspace alert threshold `{min_confidence}` (0 to 1, inside the global range) | UC-SU-44 | Leika |
+| GET `/api/alerts` | Queue: `?status=&severity=&detection_type=&q=&sort=-created_at&page=` | UC-SU-08 to 11 | Mahalakshmi |
+| GET `/api/alerts/{id}` | Alert details | UC-SU-12 | Mahalakshmi |
+| GET `/api/alerts/{id}/history` | Activity timeline `[{at, user, action, note}]` | UC-SU-13 | Mahalakshmi |
+| POST `/api/alerts/{id}/assign` | Assign to self, body `{}`. Status goes New to In Progress | UC-SU-15 | Mahalakshmi |
+| PATCH `/api/alerts/{id}/status` | `{"status": "On Hold", "note": "..."}`. Only In Progress and On Hold here | UC-SU-16 | Mahalakshmi |
+| POST `/api/alerts/{id}/close` | `{"disposition": "False Positive", "reason": "..."}`. Saves the label for retraining | UC-SU-17 | Mahalakshmi |
+| GET `/api/me/triage-history` | Alerts I closed, with disposition and reason | UC-SU-18 | Mahalakshmi |
+| POST `/api/alerts/{id}/escalate` | `{"reason": "..."}`. Status goes to Escalated | UC-SU-34 | Mahalakshmi |
+| GET `/api/alerts?status=Escalated` | Review escalated alerts (Senior Analyst) | UC-SU-35 | Mahalakshmi |
+| GET, POST `/api/whitelist`; PATCH, DELETE `/api/whitelist/{id}` | Whitelist `{ip_or_cidr, note}`. Matching flows raise no alert | UC-SU-36 to 39 | Mahalakshmi |
+| WS `/ws/alerts` | Live messages (section 4) | UC-SU-08, 14 | Mahalakshmi |
+| GET `/api/dashboard/summary` | Counts by severity, attack category and status for the charts | UC-SU-14 | Jerome |
+| GET `/api/alerts/export.csv` | Same filters as `GET /api/alerts`, returns a CSV file | UC-SU-19 | Jerome |
+| GET `/api/model/performance` | Precision, recall, F1, false positive rate of the active model | UC-SU-45 | Khalis |
+| POST `/api/model/retrain` | Retrain from TP/BP/FP labels (ML Engineer only). Returns new metrics | UC-ML-14 | Khalis |
+
+### Sprint 4 stretch: merged by 8 Dec
+
+| Method and path | What it does | Use case | Owner |
+| --- | --- | --- | --- |
+| POST `/api/admin/staff`; GET `/api/admin/users?q=`; GET `/api/admin/users/{id}` | Create staff, search and view users | UC-AD-07 to 09 | Tai |
+| PATCH `/api/admin/users/{id}/role`; POST `.../suspend`, `.../unsuspend`; DELETE `/api/admin/users/{id}` | Change role, suspend, unsuspend, delete | UC-AD-10 to 13 | Tai |
+| GET `/api/model/versions`; GET `/api/model/versions/{id}` | MLflow versions and their metrics | UC-ML-16, 17 | Khalis |
+| GET `/api/dispositions` | Review shared dispositions | UC-ML-13 | Khalis |
+| GET `/api/admin/audit-log` | `?user=&action=&from=&to=` | UC-AD-14, 15 | Jerome |
+| POST `/api/feedback`; GET `/api/admin/feedback` | Give feedback, admin reviews it | UC-SU-22, UC-AD-18 | Jerome |
+
+### Later sprints (not in Sprint 4)
+
+Assign to a team member (`POST /api/alerts/{id}/assign` with `{"user_id": 3}`, UC-SU-32), team invites, plans and billing,
+detection rules, reports, email notifications, attack category mappings, global thresholds, scheduled retraining, rollback.
