@@ -1,32 +1,129 @@
-"""Shared data formats. Agree these on day 1 (see docs/formats.md) before building on them."""
+"""Shared data formats. This file and docs/formats.md must always match: change both in the same pull request.
+
+FastAPI uses these classes to check every request and response (bad data gets a 422)
+and to build the Swagger page at http://localhost:8000/docs.
+"""
 
 from datetime import datetime
 from enum import Enum
+from ipaddress import IPv4Network, IPv6Network, ip_network
+from typing import Generic, Literal, TypeVar
+from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field, IPvAnyAddress, field_validator, model_validator
+
+T = TypeVar("T")
+
+MAX_FLOWS_PER_BATCH = 500
+
+
+# ---------- Shared building blocks ----------
+
+
+class Page(BaseModel, Generic[T]):
+    """Every list endpoint returns this shape."""
+
+    items: list[T]
+    total: int
+
+
+class Role(str, Enum):
+    owner = "owner"
+    analyst = "analyst"
+    senior_analyst = "senior_analyst"
+    it_admin = "it_admin"
+    ml_engineer = "ml_engineer"
+    admin = "admin"
+
+
+class UserRef(BaseModel):
+    """Short user info shown on alerts, e.g. who it is assigned to."""
+
+    id: int
+    name: str
+
+
+# ---------- 1. Flow and 2. Heartbeat (sensor to backend) ----------
 
 
 class Flow(BaseModel):
-    """One flow record sent by the sensor (subset of CICFlowMeter output)."""
+    """One flow record from CICFlowMeter. The sensor is found from X-Sensor-Key, not the body."""
 
-    sensor_id: str
-    src_ip: str
-    dst_ip: str
-    src_port: int
-    dst_port: int
-    protocol: int = Field(description="IANA protocol number, e.g. 6 = TCP, 17 = UDP")
-    timestamp: datetime = Field(description="Flow start time, UTC")
-    duration_ms: float
+    flow_id: UUID = Field(
+        description="Random UUID made by the sensor; lets the backend skip resends"
+    )
+    src_ip: IPvAnyAddress
+    dst_ip: IPvAnyAddress
+    src_port: int = Field(ge=0, le=65535)
+    dst_port: int = Field(ge=0, le=65535)
+    protocol: int = Field(ge=0, le=255, description="IANA protocol number: 6 TCP, 17 UDP, 1 ICMP")
+    start_time: datetime = Field(description="Flow start time, UTC")
+    duration_ms: float = Field(ge=0)
+    total_bytes: int = Field(ge=0, description="Bytes in both directions")
     features: dict[str, float] = Field(
-        default_factory=dict, description="Remaining CICFlowMeter features used by the model"
+        default_factory=dict,
+        description="CICFlowMeter columns the model uses, named as in CIC-IDS2017",
     )
 
 
+class FlowBatch(BaseModel):
+    """Body of POST /api/flows."""
+
+    flows: list[Flow] = Field(min_length=1, max_length=MAX_FLOWS_PER_BATCH)
+
+
+class FlowBatchResult(BaseModel):
+    received: int
+    duplicates: int = 0
+
+
+class Heartbeat(BaseModel):
+    """Body of POST /api/sensors/heartbeat, sent every 30 s."""
+
+    version: str
+    buffered_flows: int = Field(0, ge=0, description="Flows waiting in the sensor's local buffer")
+
+
+# ---------- Sensors ----------
+
+
+class SensorStatus(str, Enum):
+    online = "Online"
+    offline = "Offline"
+
+
+class SensorCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+
+
+class SensorRename(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+
+
+class Sensor(BaseModel):
+    id: int
+    name: str
+    status: SensorStatus
+    last_seen: datetime | None = None
+    flows_received: int = 0
+
+
+class SensorCreated(BaseModel):
+    """Returned once by POST /api/sensors. The key is never shown again."""
+
+    id: int
+    name: str
+    sensor_key: str
+
+
+# ---------- 3. Alert ----------
+
+
 class Severity(str, Enum):
-    low = "low"
-    medium = "medium"
-    high = "high"
-    critical = "critical"
+    low = "Low"
+    medium = "Medium"
+    high = "High"
+    critical = "Critical"
 
 
 class DetectionType(str, Enum):
@@ -36,7 +133,8 @@ class DetectionType(str, Enum):
 
 class AlertStatus(str, Enum):
     new = "New"
-    in_progress = "In progress"
+    in_progress = "In Progress"
+    on_hold = "On Hold"
     escalated = "Escalated"
     closed = "Closed"
 
@@ -47,15 +145,193 @@ class Disposition(str, Enum):
     false_positive = "False Positive"
 
 
+class Mitre(BaseModel):
+    tactic: str
+    technique: str = Field(description='e.g. "T1110 Brute Force"')
+
+
+class FeatureImpact(BaseModel):
+    """One SHAP top feature."""
+
+    feature: str
+    impact: float
+
+
 class Alert(BaseModel):
+    """Returned by GET /api/alerts and /api/alerts/{id}, and pushed over the WebSocket."""
+
     id: int
     created_at: datetime
     severity: Severity
     confidence: float = Field(ge=0, le=1)
     detection_type: DetectionType
     attack_category: str | None = Field(None, description="None for Anomaly alerts")
+    mitre: Mitre | None = Field(None, description="None for Anomaly alerts")
+    explanation: list[FeatureImpact] | None = Field(
+        None, description="SHAP top features, highest impact first. None until SHAP is built"
+    )
     status: AlertStatus = AlertStatus.new
+    assigned_to: UserRef | None = None
     disposition: Disposition | None = None
     disposition_reason: str | None = None
-    assigned_to: int | None = None
+    closed_at: datetime | None = None
+    sensors: list[str] = Field(default_factory=list, description="Names of sensors that saw it")
     flow: Flow
+
+
+class AlertHistoryItem(BaseModel):
+    at: datetime
+    user: UserRef | None = Field(None, description="None for actions by the system")
+    action: str
+    note: str | None = None
+
+
+# ---------- Triage request bodies ----------
+
+
+class AssignRequest(BaseModel):
+    """Empty body = assign to me. user_id is for UC-SU-32 (later sprint)."""
+
+    user_id: int | None = None
+
+
+class StatusUpdate(BaseModel):
+    """PATCH /api/alerts/{id}/status. Closing and escalating have their own endpoints."""
+
+    status: Literal[AlertStatus.in_progress, AlertStatus.on_hold]
+    note: str | None = None
+
+
+class CloseRequest(BaseModel):
+    disposition: Disposition
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+class EscalateRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+# ---------- Whitelist and thresholds ----------
+
+
+class WhitelistIn(BaseModel):
+    ip_or_cidr: str = Field(description='One IP "10.0.0.5" or a range "10.0.0.0/24"')
+    note: str | None = None
+
+    @field_validator("ip_or_cidr")
+    @classmethod
+    def check_ip(cls, value: str) -> str:
+        network: IPv4Network | IPv6Network = ip_network(value, strict=False)
+        return str(network)
+
+
+class WhitelistEntry(WhitelistIn):
+    id: int
+    created_by: UserRef
+    created_at: datetime
+
+
+class Thresholds(BaseModel):
+    min_confidence: float = Field(
+        ge=0, le=1, description="Alerts below this confidence are not raised"
+    )
+
+
+# ---------- Dashboard and model ----------
+
+
+class DashboardSummary(BaseModel):
+    by_severity: dict[str, int]
+    by_category: dict[str, int]
+    by_status: dict[str, int]
+
+
+class ModelPerformance(BaseModel):
+    version: str
+    trained_at: datetime
+    precision: float = Field(ge=0, le=1)
+    recall: float = Field(ge=0, le=1)
+    f1: float = Field(ge=0, le=1)
+    false_positive_rate: float = Field(ge=0, le=1)
+    labels_used: int = 0
+
+
+# ---------- 4. WebSocket messages ----------
+
+
+class SensorStatusEvent(BaseModel):
+    sensor_id: int
+    name: str
+    status: SensorStatus
+    last_seen: datetime | None = None
+
+
+class TrafficTick(BaseModel):
+    sensor_id: int
+    flows_per_sec: float
+    alerts_last_min: int
+
+
+class WsMessage(BaseModel):
+    type: Literal["alert.created", "alert.updated", "sensor.status", "traffic.tick"]
+    data: Alert | SensorStatusEvent | TrafficTick
+
+
+# ---------- 5. Auth and account ----------
+
+
+class TrialSignup(BaseModel):
+    company: str = Field(min_length=1, max_length=200)
+    name: str = Field(min_length=1, max_length=100)
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class LoginResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    role: Role
+
+
+class ForgotPassword(BaseModel):
+    email: EmailStr
+
+
+class ResetPassword(BaseModel):
+    token: str
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class ChangePassword(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class Workspace(BaseModel):
+    id: int
+    name: str
+    plan: Literal["trial", "subscribed", "read_only"]
+    trial_ends_at: datetime | None = None
+
+
+class Me(BaseModel):
+    id: int
+    name: str
+    email: EmailStr
+    role: Role
+    workspace: Workspace | None = Field(None, description="None for staff (Admin, ML Engineer)")
+
+
+class MeUpdate(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def something_to_change(self) -> "MeUpdate":
+        if self.name is None:
+            raise ValueError("Nothing to update")
+        return self

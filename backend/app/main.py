@@ -2,7 +2,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.schemas import Flow
+from app.schemas import FlowBatch, FlowBatchResult, Heartbeat
 
 app = FastAPI(title="HITL IDS API", version="0.1.0")
 
@@ -20,9 +20,15 @@ def health() -> dict:
 
 
 @app.post("/api/flows", status_code=202)
-def ingest_flows(flows: list[Flow]) -> dict:
-    """Placeholder for package B (ingest API). Checks the sensor key and stores flows later."""
-    return {"received": len(flows)}
+def ingest_flows(batch: FlowBatch) -> FlowBatchResult:
+    """Placeholder for package B (ingest API). Checks X-Sensor-Key and stores flows later."""
+    return FlowBatchResult(received=len(batch.flows))
+
+
+@app.post("/api/sensors/heartbeat")
+def heartbeat(beat: Heartbeat) -> dict:
+    """Placeholder for package B. Updates the sensor's last_seen later."""
+    return {"status": "ok"}
 
 
 class AlertHub:
