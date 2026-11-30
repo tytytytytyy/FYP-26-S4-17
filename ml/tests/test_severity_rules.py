@@ -21,7 +21,17 @@ def test_base_level_follows_the_category(rules):
 
 def test_high_confidence_raises_one_level(rules):
     assert rules.rate("PortScan", 0.95) == "Medium"
-    assert rules.rate("SSH-Patator", 0.9) == "Critical"
+    assert rules.rate("DoS slowloris", 0.9) == "High"
+
+
+def test_confidence_alone_never_reaches_critical(rules):
+    assert rules.rate("SSH-Patator", 0.99) == "High"
+    assert rules.rate("DDoS", 1.0) == "High"
+    assert rules.rate("Heartbleed", 0.99) == "Critical"  # Critical from the table itself
+
+
+def test_cap_can_be_changed():
+    assert SeverityRules(confidence_cap="Critical").rate("SSH-Patator", 0.99) == "Critical"
 
 
 def test_low_confidence_lowers_one_level(rules):

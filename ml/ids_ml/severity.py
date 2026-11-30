@@ -38,6 +38,10 @@ def _key(label: str) -> str:
 class SeverityRules:
     """Base level from the category, then one level up for high confidence or down for low.
 
+    Confidence can raise a level only as far as `confidence_cap` (High by default), so Critical
+    comes from the category table alone. The Random Forest is often very sure of itself, and
+    without the cap most known attacks would end up Critical.
+
     A flow with no category (an anomaly) or a category that is not in the table starts at
     `default_level`.
     """
@@ -48,8 +52,9 @@ class SeverityRules:
         default_level: str = "Medium",
         high_confidence: float = 0.9,
         low_confidence: float = 0.6,
+        confidence_cap: str = "High",
     ):
-        for level in (*category_levels.values(), default_level):
+        for level in (*category_levels.values(), default_level, confidence_cap):
             if level not in LEVELS:
                 raise ValueError(f"Unknown severity level: {level}")
         if low_confidence >= high_confidence:
@@ -58,6 +63,7 @@ class SeverityRules:
         self._default = default_level
         self._high = high_confidence
         self._low = low_confidence
+        self._cap = LEVELS.index(confidence_cap)
 
     def rate(self, category: str | None, confidence: float) -> str:
         base = (
@@ -65,7 +71,7 @@ class SeverityRules:
         )
         position = LEVELS.index(base)
         if confidence >= self._high:
-            position += 1
+            position = min(position + 1, max(position, self._cap))
         elif confidence < self._low:
             position -= 1
         return LEVELS[max(0, min(position, len(LEVELS) - 1))]
