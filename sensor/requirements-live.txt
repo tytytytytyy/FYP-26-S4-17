@@ -1,0 +1,3 @@
+# Only on the Ubuntu VM, for live capture
+-r requirements.txt
+cicflowmeter==0.4.1
