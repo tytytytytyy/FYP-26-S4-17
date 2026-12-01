@@ -44,9 +44,14 @@ def test_level_stays_inside_the_range(rules):
     assert rules.rate("PortScan", 0.51) == "Low"
 
 
-def test_anomaly_without_category_is_medium(rules):
-    assert rules.rate(None, 0.75) == "Medium"
-    assert rules.rate(None, 0.95) == "High"
+def test_anomaly_is_always_the_default_level(rules):
+    # The anomaly confidence is not a reliable guide, so it never moves the level.
+    for confidence in (0.5, 0.75, 0.95, 1.0):
+        assert rules.rate(None, confidence) == "Medium"
+
+
+def test_anomaly_level_follows_the_default_setting():
+    assert SeverityRules(default_level="Low").rate(None, 0.99) == "Low"
 
 
 def test_unknown_category_uses_the_default_level(rules):
