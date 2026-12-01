@@ -66,11 +66,13 @@ class SeverityRules:
         self._cap = LEVELS.index(confidence_cap)
 
     def rate(self, category: str | None, confidence: float) -> str:
+        """Severity for a category (None for an anomaly) and a confidence."""
         base = (
             self._default if category is None else self._levels.get(_key(category), self._default)
         )
         position = LEVELS.index(base)
         if confidence >= self._high:
+            # One level up, but never past the cap. A base already above the cap stays as it is.
             position = min(position + 1, max(position, self._cap))
         elif confidence < self._low:
             position -= 1

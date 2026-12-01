@@ -31,6 +31,7 @@ class FlowMapper:
 
     @property
     def feature_columns(self) -> list[str]:
+        """The model's input names, in the order the model expects."""
         return [spec.target for spec in self._specs]
 
     def missing_columns(self, columns: Iterable[str]) -> list[str]:
@@ -45,6 +46,7 @@ class FlowMapper:
             raise FeatureMappingError(missing)
 
         out = pd.DataFrame(index=raw.index)
+        # Rename to the dataset names and convert units (seconds to microseconds).
         for spec in self._specs:
             out[spec.target] = pd.to_numeric(raw[spec.source], errors="raise") * spec.scale
         return self._clean(out)
@@ -59,6 +61,7 @@ class FlowMapper:
 
         Keep the "Label" column aside before calling this if you need it.
         """
+        # Some CSV headers start with a space (" Flow Duration"), so strip the names.
         frame = frame.rename(columns=lambda name: str(name).strip())
         frame = frame.drop(columns=list(DATASET_DROP_COLUMNS), errors="ignore")
 
@@ -72,4 +75,5 @@ class FlowMapper:
 
     @staticmethod
     def _clean(frame: pd.DataFrame) -> pd.DataFrame:
+        """Infinite and missing values become 0.0 (see the class docstring)."""
         return frame.replace([np.inf, -np.inf], np.nan).fillna(0.0).astype(float)
