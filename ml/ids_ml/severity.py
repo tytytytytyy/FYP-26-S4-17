@@ -9,9 +9,10 @@ DEFAULT_CATEGORY_LEVELS (or pass another table to SeverityRules); nothing else n
 import re
 from collections.abc import Mapping
 
+# From least to most serious. The position in this tuple is used to move a level up or down.
 LEVELS = ("Low", "Medium", "High", "Critical")
 
-# Base level for each CIC-IDS2017 attack label.
+# Base level for each CIC-IDS2017 attack label (the starting point before confidence is used).
 DEFAULT_CATEGORY_LEVELS: Mapping[str, str] = {
     "Heartbleed": "Critical",
     "Infiltration": "Critical",
@@ -54,11 +55,15 @@ class SeverityRules:
         low_confidence: float = 0.6,
         confidence_cap: str = "High",
     ):
+        # Check the settings first, so a typo such as "Hgih" fails here and not later.
         for level in (*category_levels.values(), default_level, confidence_cap):
             if level not in LEVELS:
                 raise ValueError(f"Unknown severity level: {level}")
         if low_confidence >= high_confidence:
             raise ValueError("low_confidence must be below high_confidence")
+
+        # Category names are stored in their cleaned form (see _key), and the cap is stored
+        # as a position in LEVELS so it can be compared with numbers.
         self._levels = {_key(name): level for name, level in category_levels.items()}
         self._default = default_level
         self._high = high_confidence
@@ -66,12 +71,22 @@ class SeverityRules:
         self._cap = LEVELS.index(confidence_cap)
 
     def rate(self, category: str | None, confidence: float) -> str:
+        """The severity ("Low" to "Critical") for a category (None for an anomaly) and a confidence."""
+        # Step 1: find the starting level. An anomaly (no category) or an unknown category
+        # uses the default level.
         base = (
             self._default if category is None else self._levels.get(_key(category), self._default)
         )
         position = LEVELS.index(base)
+
+        # Step 2: move the level using the confidence.
         if confidence >= self._high:
+            # Go up one level, but not past the cap. If the starting level is already above
+            # the cap (for example Critical), it stays where it is and is never lowered.
             position = min(position + 1, max(position, self._cap))
         elif confidence < self._low:
+            # Low confidence: go down one level.
             position -= 1
+
+        # Step 3: keep the position inside the list (it could be -1 after the step above).
         return LEVELS[max(0, min(position, len(LEVELS) - 1))]
