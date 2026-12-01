@@ -1,5 +1,6 @@
-# Everyday needs, works on Windows and Ubuntu (pandas and numpy are for Khalis's FlowMapper)
+# Everyday needs, works on Windows and Ubuntu (pandas, numpy and joblib are for Khalis's ids_ml package)
 requests==2.32.3
 pandas==2.2.3
 numpy==2.1.3
+joblib==1.4.2
 pytest==8.3.4
