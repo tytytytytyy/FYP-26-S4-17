@@ -127,9 +127,12 @@ class AlertScorer:
     def _decide(
         self, label: str, confidence: float, decision: float, threshold: float
     ) -> Detection | None:
+        """The result for one flow, given both models' answers (None means no alert)."""
+        # The Random Forest is asked first, so a known attack is never reported as an anomaly.
         if label != self._benign and confidence >= threshold:
             return Detection(KNOWN_ATTACK, label, confidence, self._rules.rate(label, confidence))
         if decision < 0:
+            # A decision of 0 gives 0.5; the lower it goes, the closer to 1.
             anomaly_confidence = min(1.0, max(0.0, 0.5 - decision))
             if anomaly_confidence >= threshold:
                 severity = self._rules.rate(None, anomaly_confidence)

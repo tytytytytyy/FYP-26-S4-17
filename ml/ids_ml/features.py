@@ -4,6 +4,8 @@ The model is trained on CIC-IDS2017, so its feature names follow the headers of 
 dataset. The sensor runs the Python cicflowmeter (0.4.1), which names the same
 measurements differently and reports times in seconds, while CIC-IDS2017 uses
 microseconds. COLUMN_SPECS is the one place that records both differences.
+In the names, "Fwd" and "Bwd" mean forward and backward (reply) direction, and "IAT" is the
+gap between two packets.
 
 Two CIC-IDS2017 columns are left out on purpose:
 - "Destination Port" is sent as dst_port on the flow itself. The model does not use it,
@@ -17,6 +19,8 @@ SECONDS_TO_MICROSECONDS = 1_000_000.0
 
 
 class ColumnSpec(NamedTuple):
+    """One model input: which cicflowmeter column it comes from and how to convert it."""
+
     source: str  # column name in the cicflowmeter output
     target: str  # column name in CIC-IDS2017
     scale: float = 1.0  # multiply the source value by this to get the dataset unit
