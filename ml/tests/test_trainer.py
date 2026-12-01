@@ -1,3 +1,4 @@
+import joblib
 import numpy as np
 import pandas as pd
 import pytest
@@ -121,3 +122,16 @@ def test_same_seed_gives_the_same_model(make_frame):
     sample = features.head(30)
     assert np.allclose(a.classifier.predict_proba(sample), b.classifier.predict_proba(sample))
     assert np.allclose(a.detector.decision_function(sample), b.detector.decision_function(sample))
+
+
+def test_the_detector_carries_its_extreme_score_through_save_and_load(make_frame, tmp_path):
+    features, labels = make_data(make_frame, {"BENIGN": 120, "Bot": 40})
+    trainer = small_trainer()
+    models = trainer.train(features, labels)
+
+    strength = -models.detector.decision_function(trainer.benign_sample(features, labels))
+    expected = np.percentile(strength[strength > 0], 99)
+    assert models.detector.anomaly_extreme_ == pytest.approx(expected)
+
+    _, detector_path = trainer.save(models, tmp_path)
+    assert joblib.load(detector_path).anomaly_extreme_ == pytest.approx(expected)

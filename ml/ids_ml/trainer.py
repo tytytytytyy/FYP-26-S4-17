@@ -8,10 +8,14 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import IsolationForest, RandomForestClassifier
 
-from ids_ml.alert_scorer import BENIGN_LABEL
+from ids_ml.alert_scorer import BENIGN_LABEL, DEFAULT_ANOMALY_EXTREME
 
 CLASSIFIER_FILE = "classifier.joblib"
 DETECTOR_FILE = "anomaly_detector.joblib"
+
+# Of the normal flows the Isolation Forest itself flags, the score below which 99% fall counts as
+# "most extreme". The scorer maps it to an anomaly confidence of 1.0.
+EXTREME_PERCENTILE = 99.0
 
 
 def cap_classes(
@@ -114,6 +118,15 @@ class ModelTrainer:
         )
         return sample
 
+    @staticmethod
+    def anomaly_extreme(detector: IsolationForest, normal: pd.DataFrame) -> float:
+        """How far below 0 the detector's own outliers go, at the 99th percentile."""
+        strength = -detector.decision_function(normal)
+        outliers = strength[strength > 0]
+        if len(outliers) == 0:
+            return DEFAULT_ANOMALY_EXTREME
+        return float(np.percentile(outliers, EXTREME_PERCENTILE))
+
     def train(self, features: pd.DataFrame, labels: pd.Series) -> TrainedModels:
         # Both kinds of flow are needed: normal ones to learn what normal is, attacks to learn
         # the attack types.
@@ -148,6 +161,8 @@ class ModelTrainer:
             n_jobs=self.n_jobs,
             random_state=self.seed,
         ).fit(normal)
+        # Saved inside the detector file, so the scorer gets it with the model.
+        detector.anomaly_extreme_ = self.anomaly_extreme(detector, normal)
 
         # Count the rows used for each class, for the report.
         rows = {str(name): int(n) for name, n in sampled_labels.value_counts().items()}
