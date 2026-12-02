@@ -173,5 +173,7 @@ detection rules, reports, email notifications, attack category mappings, global 
 }
 ```
 
+Send the login token in the header `Authorization: Bearer <token>`. Any logged-in user can call it; without a valid token it returns `401`.
+
 The four scores are measured on the held-back set. The label counts are 0 until analyst labels are stored.
 If no model has been trained yet: `404 {"detail": "No model has been trained yet."}`.
