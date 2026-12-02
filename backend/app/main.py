@@ -2,6 +2,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
+from app.routers.model import router as model_router
 from app.schemas import FlowBatch, FlowBatchResult, Heartbeat
 
 app = FastAPI(title="HITL IDS API", version="0.1.0")
@@ -12,6 +13,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(model_router)
 
 
 @app.get("/health")

@@ -153,3 +153,25 @@ Owners and dates match the Taiga Sprint 4 stories (both scripts).
 
 Assign to a team member (`POST /api/alerts/{id}/assign` with `{"user_id": 3}`, UC-SU-32), team invites, plans and billing,
 detection rules, reports, email notifications, attack category mappings, global thresholds, scheduled retraining, rollback.
+
+## 7. Model performance (backend to dashboard)
+
+`GET /api/model/performance`
+
+```json
+{
+  "version": "v1",
+  "trained_at": "2026-12-01T04:03:25Z",
+  "precision": 0.9453,
+  "recall": 0.9956,
+  "f1": 0.9698,
+  "false_positive_rate": 0.0104,
+  "labels_used": 0,
+  "models": ["Random Forest", "Isolation Forest"],
+  "base_dataset": "CIC-IDS2017",
+  "labels_by_disposition": { "True Positive": 0, "Benign Positive": 0, "False Positive": 0 }
+}
+```
+
+The four scores are measured on the held-back set. The label counts are 0 until analyst labels are stored.
+If no model has been trained yet: `404 {"detail": "No model has been trained yet."}`.
