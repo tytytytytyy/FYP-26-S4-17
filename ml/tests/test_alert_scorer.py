@@ -43,7 +43,8 @@ def features(p_attack, decision):
 
 @pytest.fixture
 def scorer():
-    return AlertScorer(StubClassifier(), StubDetector())
+    # With an extreme of 0.4, a decision of -0.4 or lower gives the top confidence of 1.0.
+    return AlertScorer(StubClassifier(), StubDetector(), anomaly_extreme=0.4)
 
 
 def test_known_attack_when_the_classifier_is_sure(scorer):
@@ -62,8 +63,8 @@ def test_anomaly_when_classifier_sees_benign_but_detector_flags_it(scorer):
     (detection,) = scorer.score_features(features(0.1, -0.2))
     assert detection.detection_type == "Anomaly"
     assert detection.attack_category is None
-    assert detection.confidence == pytest.approx(0.7)
-    assert detection.severity == SeverityRules().rate(None, 0.7)
+    assert detection.confidence == pytest.approx(0.75)
+    assert detection.severity == SeverityRules().rate(None, 0.75)
 
 
 def test_attack_below_threshold_falls_through_to_the_detector(scorer):
@@ -80,7 +81,7 @@ def test_threshold_changes_the_outcome(scorer):
 
 def test_anomaly_confidence_must_reach_the_threshold(scorer):
     (flagged,) = scorer.score_features(features(0.1, -0.05), threshold=0.5)
-    assert flagged.confidence == pytest.approx(0.55)
+    assert flagged.confidence == pytest.approx(0.5625)
     assert scorer.score_features(features(0.1, -0.05), threshold=0.6) == [None]
 
 
@@ -91,6 +92,37 @@ def test_detector_must_call_the_flow_an_outlier(scorer):
 def test_anomaly_confidence_is_capped_at_one(scorer):
     (flagged,) = scorer.score_features(features(0.1, -0.9))
     assert flagged.confidence == 1.0
+
+
+def test_anomaly_confidence_runs_from_half_to_one(scorer):
+    scores = [-0.0001, -0.1, -0.2, -0.4, -0.8]
+    found = scorer.score_features(features(0.1, scores))
+    assert [d.confidence for d in found] == pytest.approx([0.5, 0.625, 0.75, 1.0, 1.0], abs=1e-3)
+
+
+def test_a_high_threshold_still_finds_strong_anomalies(scorer):
+    # Before the rescale, anomaly confidence stopped near 0.6, so a threshold of 0.8 hid them all.
+    (flagged,) = scorer.score_features(features(0.1, -0.3), threshold=0.8)
+    assert flagged.detection_type == "Anomaly"
+    assert scorer.score_features(features(0.1, -0.1), threshold=0.8) == [None]
+
+
+def test_the_extreme_comes_from_the_detector_unless_given(scorer):
+    class SavedExtreme(StubDetector):
+        anomaly_extreme_ = 0.2
+
+    flow = features(0.1, -0.1)
+    (from_detector,) = AlertScorer(StubClassifier(), SavedExtreme()).score_features(flow)
+    assert from_detector.confidence == pytest.approx(0.75)
+    (given,) = AlertScorer(StubClassifier(), SavedExtreme(), anomaly_extreme=0.1).score_features(
+        flow
+    )
+    assert given.confidence == pytest.approx(1.0)
+
+
+def test_extreme_must_be_above_zero():
+    with pytest.raises(ValueError):
+        AlertScorer(StubClassifier(), StubDetector(), anomaly_extreme=0)
 
 
 @pytest.mark.parametrize("threshold", [0, -0.1, 1.5])
