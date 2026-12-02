@@ -42,8 +42,9 @@ class SeverityRules:
     comes from the category table alone. The Random Forest is often very sure of itself, and
     without the cap most known attacks would end up Critical.
 
-    A flow with no category (an anomaly) or a category that is not in the table starts at
-    `default_level`.
+    A flow with no category (an anomaly) always gets `default_level`. The anomaly confidence
+    is only a rough guide (on the held-back set the highest scores were all normal traffic),
+    so it does not move the level. An unknown category also starts at `default_level`.
     """
 
     def __init__(
@@ -67,9 +68,9 @@ class SeverityRules:
 
     def rate(self, category: str | None, confidence: float) -> str:
         """Severity for a category (None for an anomaly) and a confidence."""
-        base = (
-            self._default if category is None else self._levels.get(_key(category), self._default)
-        )
+        if category is None:
+            return self._default
+        base = self._levels.get(_key(category), self._default)
         position = LEVELS.index(base)
         if confidence >= self._high:
             # One level up, but never past the cap. A base already above the cap stays as it is.

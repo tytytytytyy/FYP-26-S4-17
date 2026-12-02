@@ -20,6 +20,11 @@ BENIGN_LABEL = "BENIGN"  # the normal-traffic label in CIC-IDS2017
 # (UC-SU-44), which sits inside the range the ML Engineer sets (UC-ML-12).
 DEFAULT_THRESHOLD = 0.5
 
+# How far below 0 an Isolation Forest score goes for the most extreme outliers. It maps to an
+# anomaly confidence of 1.0. The trainer measures the real value and saves it with the detector;
+# this one is only used for a detector that does not carry it.
+DEFAULT_ANOMALY_EXTREME = 0.1
+
 
 class Classifier(Protocol):
     """What the scorer needs from the Random Forest."""
@@ -54,8 +59,9 @@ class AlertScorer:
        is unusual. If it is an outlier and its confidence reaches the threshold, it is an anomaly.
     3. Otherwise no alert is raised (the result is None).
 
-    The Isolation Forest's decision function is below 0 for outliers. The anomaly confidence is
-    0.5 minus that value, kept between 0 and 1, so the further out the flow is, the higher it is.
+    The Isolation Forest's decision function is below 0 for outliers. The anomaly confidence runs
+    from 0.5 at that flagging point to 1.0 at the most extreme score (`anomaly_extreme`), so the
+    same threshold works for known attacks and anomalies.
 
     The models arrive already trained, so this class only scores. MITRE details are not added
     here because the ML Engineer edits that mapping in the app; the backend looks it up from the
@@ -69,6 +75,7 @@ class AlertScorer:
         mapper: FlowMapper | None = None,
         severity_rules: SeverityRules | None = None,
         benign_label: str = BENIGN_LABEL,
+        anomaly_extreme: float | None = None,
     ):
         self._classes = [str(name) for name in classifier.classes_]
         if benign_label not in self._classes:
@@ -78,6 +85,12 @@ class AlertScorer:
         self._mapper = mapper or FlowMapper()
         self._rules = severity_rules or SeverityRules()
         self._benign = benign_label
+        # Use the value saved with the detector, unless one is given.
+        if anomaly_extreme is None:
+            anomaly_extreme = getattr(anomaly_detector, "anomaly_extreme_", DEFAULT_ANOMALY_EXTREME)
+        if anomaly_extreme <= 0:
+            raise ValueError("anomaly_extreme must be above 0")
+        self._extreme = float(anomaly_extreme)
 
     @classmethod
     def load(
@@ -132,8 +145,8 @@ class AlertScorer:
         if label != self._benign and confidence >= threshold:
             return Detection(KNOWN_ATTACK, label, confidence, self._rules.rate(label, confidence))
         if decision < 0:
-            # A decision of 0 gives 0.5; the lower it goes, the closer to 1.
-            anomaly_confidence = min(1.0, max(0.0, 0.5 - decision))
+            # A straight line: decision 0 gives 0.5, and the most extreme score gives 1.0.
+            anomaly_confidence = 0.5 + 0.5 * min(-decision / self._extreme, 1.0)
             if anomaly_confidence >= threshold:
                 severity = self._rules.rate(None, anomaly_confidence)
                 return Detection(ANOMALY, None, anomaly_confidence, severity)
