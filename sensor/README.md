@@ -1,28 +1,47 @@
 # Sensor agent (package B)
 
-Runs on a Linux machine that can see the monitored traffic. Needs root rights.
+Watches network traffic, groups packets into flows with CICFlowMeter, turns each flow into
+the agreed flow record (`docs/formats.md` section 1) with the ML team's `FlowMapper`, and
+sends batches to the backend. Only flow records leave the network, never packet contents.
 
-What it must do (PRD 1.3 and 4.4):
+| File | Job |
+| --- | --- |
+| `sensor.py` | Start here. Main loop: batch every 2 s or 100 flows, heartbeat every 30 s |
+| `config.py` | Reads settings from `.env` or environment variables |
+| `flow_builder.py` | Raw cicflowmeter flow to API flow record (uses `ml/ids_ml` FlowMapper) |
+| `sender.py` | `POST /api/flows` and `POST /api/sensors/heartbeat` with `X-Sensor-Key` |
+| `buffer.py` | Saves unsent batches in `buffer/` and resends them oldest first |
+| `fake_flows.py` | Made-up flows for testing on Windows (no capture) |
+| `capture.py` | Live capture with cicflowmeter 0.4.1 (Linux only, needs root) |
 
-1. Capture live traffic with CICFlowMeter (Python version, live mode).
-2. Send flow records to the backend over HTTPS with its sensor key (`POST /api/flows`).
-3. Send a heartbeat about every 30 seconds.
-4. Keep flows in `buffer/` if the backend can't be reached, and resend them later.
+## Fake mode (Windows or Linux, no capture)
 
-Until the ingest API is ready, write flows to a local file instead.
+```powershell
+cd sensor
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+copy .env.example .env
+pytest
+python sensor.py --fake
+```
 
-## Setup (Ubuntu / WSL)
+## Live mode (Ubuntu VM)
 
 ```bash
 sudo apt install -y python3-venv libpcap-dev tcpreplay
+cd sensor
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-live.txt
+cp .env.example .env        # set BACKEND_URL, SENSOR_KEY, SENSOR_INTERFACE
+sudo .venv/bin/python sensor.py
 ```
 
-## Test without an attacker machine
-
-Replay a CIC-IDS2017 capture onto the network card the sensor watches:
+Test without an attacker machine by replaying a CIC-IDS2017 capture onto the watched card:
 
 ```bash
-sudo tcpreplay -i eth0 --mbps 10 Wednesday-workingHours.pcap
+sudo tcpreplay -i enp0s8 --mbps 10 Wednesday-workingHours.pcap
 ```
+
+Settings: `BACKEND_URL`, `SENSOR_KEY`, `SENSOR_INTERFACE`, `BUFFER_FOLDER` (default `sensor/buffer`).
+A flow is handed over once it has been quiet for 10 s or has run for 120 s (see `capture.py`).
