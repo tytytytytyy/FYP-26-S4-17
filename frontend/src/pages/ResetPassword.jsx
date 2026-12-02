@@ -1,0 +1,125 @@
+import { useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { api } from '../api.js'
+import AuthLayout from '../components/AuthLayout.jsx'
+
+const NOT_READY = 'Password reset is not available yet. Please try again later.'
+
+// A-05 Reset Password: Request (UC-SU-03 steps 1-5).
+export function ForgotPassword() {
+  const [email, setEmail] = useState('')
+  const [sent, setSent] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function onSubmit(e) {
+    e.preventDefault()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Enter a valid email address.')
+      return
+    }
+    setError('')
+    setBusy(true)
+    try {
+      await api('/api/auth/forgot-password', { method: 'POST', body: { email: email.trim() } })
+      setSent(true)
+    } catch (err) {
+      setError(err.status === 404 || err.status === 405 ? NOT_READY : err.message)
+    }
+    setBusy(false)
+  }
+
+  return (
+    <AuthLayout>
+      <form className="auth-form" onSubmit={onSubmit} noValidate>
+        <div>
+          <h2>Reset your password</h2>
+          <p className="sub">Enter your account email and we will send you a reset link.</p>
+        </div>
+        {error && <div className="banner banner-error" role="alert">{error}</div>}
+        {sent && (
+          <div className="banner banner-success" role="status">
+            If this email is registered, a reset link has been sent. It expires in 15 minutes.
+          </div>
+        )}
+        <div className="field">
+          <label htmlFor="email">Email</label>
+          <input id="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
+        </div>
+        <button className="btn btn-primary btn-wide" type="submit" disabled={busy}>
+          {busy ? 'Sending…' : 'Send Reset Link'}
+        </button>
+        <p className="center" style={{ margin: 0 }}>
+          <Link to="/login">Back to log in</Link>
+        </p>
+      </form>
+    </AuthLayout>
+  )
+}
+
+// A-06 Reset Password: New Password (UC-SU-03 steps 7-13). Opened from the reset email: /reset-password?token=...
+export function ResetPassword() {
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const token = params.get('token') || ''
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function onSubmit(e) {
+    e.preventDefault()
+    if (password.length < 8 || !/\d/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
+      setError('Use 8 or more characters with a number and a symbol.')
+      return
+    }
+    if (password !== confirm) {
+      setError('Passwords do not match.')
+      return
+    }
+    setError('')
+    setBusy(true)
+    try {
+      await api('/api/auth/reset-password', { method: 'POST', body: { token, new_password: password } })
+      navigate('/login?reset=1', { replace: true })
+    } catch (err) {
+      setError(err.status === 404 || err.status === 405 ? NOT_READY : err.message)
+      setBusy(false)
+    }
+  }
+
+  if (!token) {
+    return (
+      <AuthLayout>
+        <div className="auth-form">
+          <h2>This link is not valid</h2>
+          <p className="sub">Ask for a new reset link and use the latest email.</p>
+          <Link className="btn btn-primary btn-wide" to="/forgot-password">Send a New Link</Link>
+        </div>
+      </AuthLayout>
+    )
+  }
+
+  return (
+    <AuthLayout>
+      <form className="auth-form" onSubmit={onSubmit} noValidate>
+        <div>
+          <h2>Set a new password</h2>
+          <p className="sub">8+ characters with a number and a symbol. You will be logged out everywhere.</p>
+        </div>
+        {error && <div className="banner banner-error" role="alert">{error}</div>}
+        <div className="field">
+          <label htmlFor="password">New password</label>
+          <input id="password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
+        </div>
+        <div className="field">
+          <label htmlFor="confirm">Confirm new password</label>
+          <input id="confirm" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+        </div>
+        <button className="btn btn-primary btn-wide" type="submit" disabled={busy}>
+          {busy ? 'Saving…' : 'Reset Password'}
+        </button>
+      </form>
+    </AuthLayout>
+  )
+}
