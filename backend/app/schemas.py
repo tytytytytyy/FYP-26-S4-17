@@ -254,6 +254,11 @@ class ModelPerformance(BaseModel):
     f1: float = Field(ge=0, le=1)
     false_positive_rate: float = Field(ge=0, le=1)
     labels_used: int = 0
+    models: list[str] = Field(description="The models in use, for example Random Forest")
+    base_dataset: str = Field(description="The public dataset the models were first trained on")
+    labels_by_disposition: dict[str, int] = Field(
+        default_factory=dict, description="Analyst labels collected since the last training"
+    )
 
 
 # ---------- 4. WebSocket messages ----------

@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://hitl:hitl@localhost:5432/hitl"
     jwt_secret: str = "change-me"
     cors_origins: str = "http://localhost:5173"
+    # Folder with the trained models and baseline_metrics.json (written by ml/ids_ml/train.py)
+    ml_models_dir: str = "../ml/models"
 
 
 settings = Settings()

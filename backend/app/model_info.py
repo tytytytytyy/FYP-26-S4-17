@@ -1,0 +1,36 @@
+"""Reads the active model's results from the metrics file that ml/ids_ml/train.py writes."""
+
+import json
+from pathlib import Path
+
+from app.schemas import Disposition, ModelPerformance
+
+METRICS_FILE = "baseline_metrics.json"
+MODEL_NAMES = ["Random Forest", "Isolation Forest"]
+BASE_DATASET = "CIC-IDS2017"
+
+
+class ModelNotAvailableError(Exception):
+    """No metrics file exists yet, so no model has been trained."""
+
+
+def read_model_performance(model_dir: str | Path) -> ModelPerformance:
+    """Scores of the active model, measured on the held-back set."""
+    path = Path(model_dir) / METRICS_FILE
+    if not path.is_file():
+        raise ModelNotAvailableError("No model has been trained yet.")
+    report = json.loads(path.read_text(encoding="utf-8"))
+    metrics = report["metrics"]
+    return ModelPerformance(
+        # The first training run has no version number in its report, so it counts as version 1.
+        version=f"v{report.get('version', 1)}",
+        trained_at=report["trained_at"],
+        precision=metrics["precision"],
+        recall=metrics["recall"],
+        f1=metrics["f1"],
+        false_positive_rate=metrics["false_positive_rate"],
+        models=MODEL_NAMES,
+        base_dataset=BASE_DATASET,
+        # Analyst labels are not stored yet, so every count is 0 until they are.
+        labels_by_disposition={disposition.value: 0 for disposition in Disposition},
+    )
