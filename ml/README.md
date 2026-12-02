@@ -26,6 +26,7 @@ the Random Forest and the Isolation Forest on the 80%, and scores the held-back 
 Written to `ml/models/`:
 
 - `classifier.joblib`, `anomaly_detector.joblib`: the two models (ignored by git).
+  The detector file also carries `anomaly_extreme_`, the score that gives an anomaly confidence of 1.0.
 - `holdout.joblib`: the held-back flows (ignored by git). Every model version is judged on these
   same flows (UC-ML-14). A later run on different data stops instead of replacing them; pass
   `--new-holdout` to replace them on purpose.
