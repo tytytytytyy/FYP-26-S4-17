@@ -3,8 +3,9 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.routers.auth import router as auth_router
+from app.routers.ingest import router as ingest_router
 from app.routers.model import router as model_router
-from app.schemas import FlowBatch, FlowBatchResult, Heartbeat
+from app.routers.sensors import router as sensors_router
 
 app = FastAPI(title="HITL IDS API", version="0.1.0")
 
@@ -17,22 +18,12 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(model_router)
+app.include_router(ingest_router)
+app.include_router(sensors_router)
 
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok"}
-
-
-@app.post("/api/flows", status_code=202)
-def ingest_flows(batch: FlowBatch) -> FlowBatchResult:
-    """Placeholder for package B (ingest API). Checks X-Sensor-Key and stores flows later."""
-    return FlowBatchResult(received=len(batch.flows))
-
-
-@app.post("/api/sensors/heartbeat")
-def heartbeat(beat: Heartbeat) -> dict:
-    """Placeholder for package B. Updates the sensor's last_seen later."""
     return {"status": "ok"}
 
 

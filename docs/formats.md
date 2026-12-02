@@ -43,10 +43,11 @@ Replies: `202 {"received": 100, "duplicates": 0}`. Unknown or revoked key: `401`
 `POST /api/sensors/heartbeat`  header `X-Sensor-Key: <key>`
 
 ```json
-{ "version": "0.1.0", "buffered_flows": 0 }
+{ "version": "0.1.0", "buffered_flows": 0, "interface": "enp0s3" }
 ```
 
-Reply `200 {"status": "ok"}`. A sensor with no heartbeat for 3 minutes shows as **Offline**.
+`interface` is optional (null in fake mode); the Sensors page shows it. Reply `200 {"status": "ok"}`. Unknown or deleted key: `401`.
+A sensor with no heartbeat or flow batch for 3 minutes shows as **Offline**.
 
 ## 3. Alert (backend to dashboard, REST and WebSocket)
 
@@ -116,8 +117,9 @@ Owners and dates match the Taiga Sprint 4 stories (both scripts).
 | GET, PATCH `/api/me` | View/update own profile: `{id, name, email, role, workspace: {plan, trial_ends_at}}` | SU/AD/ML-04, 05 | Tai |
 | POST `/api/me/password` | Change password `{current_password, new_password}` | SU/AD/ML-06 | Tai |
 | POST `/api/sensors` | Connect sensor `{name}`. Returns `{id, name, sensor_key}`; key shown once only. Trial limit 1 sensor (`403`) | UC-SU-07 | Leika |
-| GET `/api/sensors` | List sensors: name, status, last heartbeat, flows received | UC-SU-27 | Leika |
-| PATCH `/api/sensors/{id}` | Rename `{name}` | UC-SU-28 | Leika |
+| GET `/api/sensors` | List sensors, offline first (one page, no paging needed): items are `{id, name, status, last_seen, flows_last_hour, interface, version, created_at}` | UC-SU-27 | Leika |
+| GET `/api/sensors/{id}` | One sensor, same shape (sensor details) | UC-SU-27 | Leika |
+| PATCH `/api/sensors/{id}` | Rename `{name}`. Name already used in the workspace: `409` | UC-SU-28 | Leika |
 | DELETE `/api/sensors/{id}` | Delete sensor (its key stops working at once) | UC-SU-29 | Leika |
 | POST `/api/flows` | Ingest flows (section 1) | UC-SU-07 | Leika |
 | POST `/api/sensors/heartbeat` | Heartbeat (section 2) | UC-SU-27 | Leika |

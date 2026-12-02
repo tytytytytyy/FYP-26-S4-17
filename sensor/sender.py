@@ -9,8 +9,9 @@ REJECTED = "rejected"  # 413 or 422: the batch itself is wrong, retrying will no
 
 
 class BackendClient:
-    def __init__(self, backend_url: str, sensor_key: str, session=None):
+    def __init__(self, backend_url: str, sensor_key: str, session=None, interface=None):
         self.backend_url = backend_url
+        self.interface = interface  # shown on the Sensors page; None in fake mode
         self.headers = {"X-Sensor-Key": sensor_key}
         # A Session reuses one connection. Tests pass in a fake one instead.
         self.session = session or requests.Session()
@@ -45,7 +46,11 @@ class BackendClient:
         try:
             reply = self.session.post(
                 f"{self.backend_url}/api/sensors/heartbeat",
-                json={"version": version, "buffered_flows": buffered_flows},
+                json={
+                    "version": version,
+                    "buffered_flows": buffered_flows,
+                    "interface": self.interface,
+                },
                 headers=self.headers,
                 timeout=5,
             )
