@@ -9,9 +9,9 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.email_sender import send_verify_email
 from app.models import AuthToken, User, Workspace
-from app.schemas import Me, Role, TrialSignup
+from app.schemas import LoginRequest, LoginResponse, Me, Role, TrialSignup
 from app.schemas import Workspace as WorkspaceOut
-from app.security import hash_password
+from app.security import create_access_token, get_current_user, hash_password, verify_password
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -72,3 +72,67 @@ def start_trial(body: TrialSignup, db: Session = Depends(get_db)) -> Me:
 
     send_verify_email(email, raw)
     return to_me(user)
+
+LOCK_AFTER = 5
+LOCK_MINUTES = 15
+
+
+def as_utc(dt: datetime | None) -> datetime | None:
+    """Treats a time without a timezone as UTC (SQLite in tests drops the timezone)."""
+    if dt is not None and dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt
+
+
+@router.get("/verify")
+def verify_email(token: str, db: Session = Depends(get_db)) -> dict:
+    record = db.scalar(
+        select(AuthToken).where(
+            AuthToken.token_hash == hash_token(token), AuthToken.purpose == "verify"
+        )
+    )
+    now = datetime.now(UTC)
+    if record is None or record.used_at is not None or as_utc(record.expires_at) < now:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "This link is invalid or has expired")
+    user = db.get(User, record.user_id)
+    user.email_verified = True
+    record.used_at = now
+    db.commit()
+    return {"status": "verified"}
+
+
+@router.post("/login")
+def login(body: LoginRequest, db: Session = Depends(get_db)) -> LoginResponse:
+    bad_login = HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
+    user = db.scalar(select(User).where(User.email == body.email.lower()))
+    if user is None:
+        raise bad_login
+
+    now = datetime.now(UTC)
+    locked_until = as_utc(user.locked_until)
+    if locked_until and locked_until > now:
+        raise HTTPException(status.HTTP_423_LOCKED, "Too many failed attempts. Try again later")
+
+    if not verify_password(body.password, user.password_hash):
+        user.failed_logins += 1
+        if user.failed_logins >= LOCK_AFTER:
+            user.locked_until = now + timedelta(minutes=LOCK_MINUTES)
+            user.failed_logins = 0
+        db.commit()
+        raise bad_login
+
+    if not user.email_verified:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Please verify your email first")
+    if user.is_suspended:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Account suspended")
+
+    user.failed_logins = 0
+    user.locked_until = None
+    db.commit()
+    return LoginResponse(access_token=create_access_token(user), role=user.role)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> None:
+    user.token_version += 1
+    db.commit()
