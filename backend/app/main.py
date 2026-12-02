@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.schemas import FlowBatch, FlowBatchResult, Heartbeat
+from app.routers.auth import router as auth_router
 
 app = FastAPI(title="HITL IDS API", version="0.1.0")
 
@@ -13,6 +14,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth_router)
 
 @app.get("/health")
 def health() -> dict:
