@@ -115,3 +115,57 @@ def test_five_wrong_passwords_lock_the_account(client):
         assert r.status_code == 401
     r = client.post("/api/auth/login", json=LOGIN)
     assert r.status_code == 423
+
+
+@pytest.fixture
+def reset_mail(monkeypatch):
+    sent = {}
+    monkeypatch.setattr(
+        "app.routers.auth.send_reset_email", lambda email, token: sent.update({email: token})
+    )
+    return sent
+
+
+def test_forgot_password_same_reply_for_unknown_email(client, reset_mail):
+    signup_and_verify(client)
+    known = client.post("/api/auth/forgot-password", json={"email": "ty@test.com"})
+    unknown = client.post("/api/auth/forgot-password", json={"email": "nobody@test.com"})
+    assert known.status_code == unknown.status_code == 202
+    assert known.json() == unknown.json()
+    assert "nobody@test.com" not in reset_mail
+
+
+def test_reset_password_changes_password(client, reset_mail):
+    signup_and_verify(client)
+    client.post("/api/auth/forgot-password", json={"email": "ty@test.com"})
+    token = reset_mail["ty@test.com"]
+    r = client.post(
+        "/api/auth/reset-password", json={"token": token, "new_password": "newpass123"}
+    )
+    assert r.status_code == 200
+    assert client.post("/api/auth/login", json=LOGIN).status_code == 401
+    new_login = client.post("/api/auth/login", json={**LOGIN, "password": "newpass123"})
+    assert new_login.status_code == 200
+
+
+def test_reset_link_works_only_once(client, reset_mail):
+    signup_and_verify(client)
+    client.post("/api/auth/forgot-password", json={"email": "ty@test.com"})
+    body = {"token": reset_mail["ty@test.com"], "new_password": "newpass123"}
+    assert client.post("/api/auth/reset-password", json=body).status_code == 200
+    assert client.post("/api/auth/reset-password", json=body).status_code == 400
+
+
+def test_reset_logs_out_old_tokens(client, reset_mail):
+    signup_and_verify(client)
+    headers = {"Authorization": f"Bearer {login_token(client)}"}
+    client.post("/api/auth/forgot-password", json={"email": "ty@test.com"})
+    body = {"token": reset_mail["ty@test.com"], "new_password": "newpass123"}
+    client.post("/api/auth/reset-password", json=body)
+    assert client.post("/api/auth/logout", headers=headers).status_code == 401
+
+
+def test_verify_token_cannot_reset_password(client):
+    client.post("/api/auth/trial", json=SIGNUP)
+    body = {"token": client.sent["ty@test.com"], "new_password": "newpass123"}
+    assert client.post("/api/auth/reset-password", json=body).status_code == 400
