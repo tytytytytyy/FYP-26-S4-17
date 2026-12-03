@@ -257,6 +257,12 @@ class DashboardSummary(BaseModel):
     by_status: dict[str, int]
 
 
+class CategoryScore(BaseModel):
+    category: str = Field(description="The attack category, for example DDoS")
+    flows: int = Field(ge=0, description="Flows of this category in the held-back set")
+    recall: float = Field(ge=0, le=1, description="Share of those flows that raised an alert")
+
+
 class ModelPerformance(BaseModel):
     version: str
     trained_at: datetime
@@ -269,6 +275,9 @@ class ModelPerformance(BaseModel):
     base_dataset: str = Field(description="The public dataset the models were first trained on")
     labels_by_disposition: dict[str, int] = Field(
         default_factory=dict, description="Analyst labels collected since the last training"
+    )
+    by_category: list[CategoryScore] = Field(
+        default_factory=list, description="Recall per attack category, A to Z"
     )
 
 
