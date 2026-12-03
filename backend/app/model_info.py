@@ -38,7 +38,11 @@ def read_model_performance(model_dir: str | Path) -> ModelPerformance:
 
 
 def read_category_scores(metrics: dict) -> list[CategoryScore]:
-    """Recall per attack category, A to Z. Empty when the report has no per-category scores."""
+    """Recall per attack category, A to Z.
+
+    The numbers are the `per_category` scores that training saves in baseline_metrics.json.
+    The list is empty when the report has none, for example one written by an older run.
+    """
     per_category = metrics.get("per_category", {})
     return [
         CategoryScore(category=name, flows=scores["support"], recall=scores["recall"])

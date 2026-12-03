@@ -258,6 +258,8 @@ class DashboardSummary(BaseModel):
 
 
 class CategoryScore(BaseModel):
+    """Recall for one attack category, measured on the held-back set."""
+
     category: str = Field(description="The attack category, for example DDoS")
     flows: int = Field(ge=0, description="Flows of this category in the held-back set")
     recall: float = Field(ge=0, le=1, description="Share of those flows that raised an alert")
