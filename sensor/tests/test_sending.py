@@ -50,10 +50,14 @@ def test_replies_are_understood():
 
 def test_heartbeat_body():
     backend = FakeBackend(status_code=200)
-    client = BackendClient("http://x", "k", session=backend)
+    client = BackendClient("http://x", "k", session=backend, interface="enp0s3")
     assert client.send_heartbeat("0.1.0", 7) is True
     assert backend.requests[0]["url"] == "http://x/api/sensors/heartbeat"
-    assert backend.requests[0]["json"] == {"version": "0.1.0", "buffered_flows": 7}
+    assert backend.requests[0]["json"] == {
+        "version": "0.1.0",
+        "buffered_flows": 7,
+        "interface": "enp0s3",
+    }
 
 
 def test_batch_is_buffered_when_backend_is_down(tmp_path):
