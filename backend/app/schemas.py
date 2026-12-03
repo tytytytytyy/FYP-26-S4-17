@@ -10,7 +10,7 @@ from ipaddress import IPv4Network, IPv6Network, ip_network
 from typing import Generic, Literal, TypeVar
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr, Field, IPvAnyAddress, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, IPvAnyAddress, field_validator, model_validator
 
 T = TypeVar("T")
 
@@ -69,7 +69,8 @@ class Flow(BaseModel):
 class FlowBatch(BaseModel):
     """Body of POST /api/flows."""
 
-    flows: list[Flow] = Field(min_length=1, max_length=MAX_FLOWS_PER_BATCH)
+    # The 500 limit is checked in the endpoint, so the sensor gets 413 (not 422) as agreed.
+    flows: list[Flow] = Field(min_length=1, description=f"At most {MAX_FLOWS_PER_BATCH} flows")
 
 
 class FlowBatchResult(BaseModel):
@@ -82,6 +83,9 @@ class Heartbeat(BaseModel):
 
     version: str
     buffered_flows: int = Field(0, ge=0, description="Flows waiting in the sensor's local buffer")
+    interface: str | None = Field(
+        None, max_length=50, description="Network card the sensor watches, e.g. enp0s3"
+    )
 
 
 # ---------- Sensors ----------
@@ -93,10 +97,14 @@ class SensorStatus(str, Enum):
 
 
 class SensorCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)  # "  " counts as empty
+
     name: str = Field(min_length=1, max_length=100)
 
 
 class SensorRename(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)  # "  " counts as empty
+
     name: str = Field(min_length=1, max_length=100)
 
 
@@ -104,8 +112,11 @@ class Sensor(BaseModel):
     id: int
     name: str
     status: SensorStatus
-    last_seen: datetime | None = None
-    flows_received: int = 0
+    last_seen: datetime | None = Field(None, description="Last heartbeat or flow batch")
+    flows_last_hour: int = 0
+    interface: str | None = None
+    version: str | None = None
+    created_at: datetime
 
 
 class SensorCreated(BaseModel):

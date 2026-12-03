@@ -105,7 +105,8 @@ def main() -> None:
         stop_source = start_live_capture(flow_queue, config.INTERFACE)
 
     print(f"Sensor {config.VERSION} sending to {config.BACKEND_URL}. Press Ctrl+C to stop.")
-    client = BackendClient(config.BACKEND_URL, config.SENSOR_KEY)
+    interface = None if args.fake else config.INTERFACE
+    client = BackendClient(config.BACKEND_URL, config.SENSOR_KEY, interface=interface)
     run(flow_queue, client, DiskBuffer(config.BUFFER_FOLDER), stop_source)
 
 
