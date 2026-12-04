@@ -1,11 +1,18 @@
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.db import get_db
+from app.hub import hub
+from app.routers.alerts import router as alerts_router
 from app.routers.auth import router as auth_router
 from app.routers.ingest import router as ingest_router
 from app.routers.model import router as model_router
 from app.routers.sensors import router as sensors_router
+from app.security import user_from_token
+
+WS_UNAUTHORIZED = 4401
 
 app = FastAPI(title="HITL IDS API", version="0.1.0")
 
@@ -20,6 +27,7 @@ app.include_router(auth_router)
 app.include_router(model_router)
 app.include_router(ingest_router)
 app.include_router(sensors_router)
+app.include_router(alerts_router)
 
 
 @app.get("/health")
@@ -27,33 +35,19 @@ def health() -> dict:
     return {"status": "ok"}
 
 
-class AlertHub:
-    """Keeps the open dashboard connections so new alerts can be pushed to all of them."""
-
-    def __init__(self) -> None:
-        self.clients: set[WebSocket] = set()
-
-    async def connect(self, ws: WebSocket) -> None:
-        await ws.accept()
-        self.clients.add(ws)
-
-    def disconnect(self, ws: WebSocket) -> None:
-        self.clients.discard(ws)
-
-    async def broadcast(self, message: dict) -> None:
-        for ws in list(self.clients):
-            await ws.send_json(message)
-
-
-hub = AlertHub()
-
-
 @app.websocket("/ws/alerts")
-async def alerts_socket(ws: WebSocket) -> None:
-    """Placeholder for package D. The dashboard listens here for new alerts."""
-    await hub.connect(ws)
+async def alerts_socket(ws: WebSocket, token: str | None = None, db: Session = Depends(get_db)) -> None:
+    """Live alerts. Connect with ws://localhost:8000/ws/alerts?token=<JWT> (formats.md section 4)."""
+    user = user_from_token(db, token)
+    workspace_id = user.workspace_id if user else None
+    db.close()  # a dashboard stays connected for hours, so give the connection back now
+    if user is None:
+        # Browsers cannot read a 401 on a socket, so close with an app-level code the page can check.
+        await ws.close(code=WS_UNAUTHORIZED)
+        return
+    await hub.connect(ws, workspace_id)
     try:
         while True:
-            await ws.receive_text()
+            await ws.receive_text()  # the dashboard sends nothing we need; this notices a closed tab
     except WebSocketDisconnect:
         hub.disconnect(ws)
