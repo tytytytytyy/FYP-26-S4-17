@@ -1,4 +1,6 @@
+import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from app.main import app
 
@@ -11,6 +13,8 @@ def test_health():
     assert response.json() == {"status": "ok"}
 
 
-def test_alert_websocket_connects():
-    with client.websocket_connect("/ws/alerts") as ws:
-        ws.send_text("ping")
+def test_alert_websocket_rejects_a_missing_token():
+    with pytest.raises(WebSocketDisconnect) as closed:
+        with client.websocket_connect("/ws/alerts"):
+            pass
+    assert closed.value.code == 4401

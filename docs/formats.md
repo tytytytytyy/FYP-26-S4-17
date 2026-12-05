@@ -84,7 +84,7 @@ A sensor with no heartbeat or flow batch for 3 minutes shows as **Offline**.
 
 ## 4. WebSocket messages
 
-Connect: `ws://localhost:8000/ws/alerts?token=<JWT>` (`wss://` once deployed). Every message has a `type` and `data`:
+Connect: `ws://localhost:8000/ws/alerts?token=<JWT>` (`wss://` once deployed). A missing or invalid token closes the socket with code `4401`. A dashboard only receives its own workspace's messages. Every message has a `type` and `data`:
 
 | type | data | Used by |
 | --- | --- | --- |
