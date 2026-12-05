@@ -131,12 +131,9 @@ h1, h2, h3 { margin: 0; line-height: 1.25; color: var(--text); }
 
 /* ---------- Logo ---------- */
 
-.logo { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 22px; text-decoration: none; }
-.logo svg { width: 38px; height: 38px; }
-.logo-light { color: #fff; }
-.logo-dark { color: var(--navy); }
-.logo-small { font-size: 18px; }
-.logo-small svg { width: 30px; height: 30px; }
+.logo { display: inline-flex; align-items: center; text-decoration: none; }
+.logo svg { width: 96px; height: 40px; }
+.logo-small svg { width: 72px; height: 30px; }
 
 /* ---------- App shell: sidebar + page (U-01 to U-15) ---------- */
 

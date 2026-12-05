@@ -15,6 +15,7 @@ export default function Locked({ item }) {
   let who = 'other roles'
   if (item.path.startsWith('/admin')) who = 'Vigil Admin staff'
   else if (item.path.startsWith('/ml/')) who = 'Vigil ML Engineers'
+  else if (role === 'admin' || role === 'ml_engineer') who = 'customer workspace members'
   else if (item.roles) who = joinRoles(item.roles)
 
   return (
@@ -23,7 +24,9 @@ export default function Locked({ item }) {
       <section className="card placeholder">
         <h2>Only {who} can open {item.label}</h2>
         <p>Ask your Workspace Owner if you need access.</p>
-        <Link className="btn" to={homeFor(role)}>Back to Dashboard</Link>
+        <Link className="btn" to={homeFor(role)}>
+          {homeFor(role) === '/dashboard' ? 'Back to Dashboard' : 'Back to Home'}
+        </Link>
       </section>
     </>
   )

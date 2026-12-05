@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { api } from '../api.js'
 import { saveSession } from '../auth.js'
 import AuthLayout from '../components/AuthLayout.jsx'
-import { homeFor } from '../nav.js'
+import { ALL_PAGES, canOpen, homeFor } from '../nav.js'
 
 // Turns a failed login into the banner shown above the form (E-01, E-02).
 function loginProblem(err) {
@@ -54,8 +54,10 @@ export default function Login() {
         body: { email: email.trim(), password },
       })
       saveSession(access_token, role)
+      // Go back to the page they were trying to open, but only if their role can open it.
       const back = location.state && location.state.from
-      navigate(back && back !== '/' ? back : homeFor(role), { replace: true })
+      const page = ALL_PAGES.find((p) => p.path === back)
+      navigate(page && canOpen(page, role) ? back : homeFor(role), { replace: true })
     } catch (err) {
       setProblem(loginProblem(err))
       setPassword('')

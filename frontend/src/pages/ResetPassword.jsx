@@ -66,6 +66,7 @@ export function ResetPassword() {
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [expired, setExpired] = useState(!token)
 
   async function onSubmit(e) {
     e.preventDefault()
@@ -83,18 +84,31 @@ export function ResetPassword() {
       await api('/api/auth/reset-password', { method: 'POST', body: { token, new_password: password } })
       navigate('/login?reset=1', { replace: true })
     } catch (err) {
-      setError(err.status === 404 || err.status === 405 ? NOT_READY : err.message)
       setBusy(false)
+      // 400 = the link was already used, has expired (15 minutes) or is not valid (E-04).
+      if (err.status === 400) {
+        setExpired(true)
+        return
+      }
+      setError(err.status === 404 || err.status === 405 ? NOT_READY : err.message)
     }
   }
 
-  if (!token) {
+  // E-04 Link Expired or Not Valid: no token in the address, or the backend rejected it.
+  if (expired) {
     return (
       <AuthLayout>
         <div className="auth-form">
-          <h2>This link is not valid</h2>
-          <p className="sub">Ask for a new reset link and use the latest email.</p>
+          <div>
+            <h2>This link has expired or is not valid</h2>
+            <p className="sub">
+              Reset links work once and expire after 15 minutes. Ask for a new link and use the latest email.
+            </p>
+          </div>
           <Link className="btn btn-primary btn-wide" to="/forgot-password">Send a New Link</Link>
+          <p className="center" style={{ margin: 0 }}>
+            <Link to="/login">Back to log in</Link>
+          </p>
         </div>
       </AuthLayout>
     )
