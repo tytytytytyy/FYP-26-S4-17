@@ -105,7 +105,8 @@ class ModelRetrainer:
             # timezone.utc instead of datetime.UTC, which needs Python 3.11
             "trained_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),  # noqa: UP017
             "source": source,
-            "split": {"fingerprint": holdout_id},
+            # Keeps the seed and test size of the baseline split, so the next retrain can remake it.
+            "split": {**active_report["split"], "fingerprint": holdout_id},
             "training": {
                 "parameters": self._trainer.parameters(),
                 "classifier_rows": models.classifier_rows,

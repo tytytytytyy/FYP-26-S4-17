@@ -4,7 +4,7 @@ FastAPI uses these classes to check every request and response (bad data gets a 
 and to build the Swagger page at http://localhost:8000/docs.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 from ipaddress import IPv4Network, IPv6Network, ip_network
 from typing import Generic, Literal, TypeVar
@@ -351,3 +351,50 @@ class MeUpdate(BaseModel):
         if self.name is None:
             raise ValueError("Nothing to update")
         return self
+
+
+# ---------- Model retraining (ML Engineer) ----------
+
+
+class RetrainRequest(BaseModel):
+    """Which labels to train on (UC-ML-14 S-1). Leave both empty for all accepted labels."""
+
+    date_from: date | None = None
+    date_to: date | None = None
+
+    @model_validator(mode="after")
+    def check_range(self) -> "RetrainRequest":
+        if self.date_from and self.date_to and self.date_from > self.date_to:
+            raise ValueError("date_from must not be after date_to")
+        return self
+
+
+class MetricChange(BaseModel):
+    """One score the deploy gate saw move, with its value before and after."""
+
+    metric: str = Field(description="For example precision, or recall: DDoS (one attack category)")
+    before: float | None
+    after: float | None
+
+
+class RetrainOutcome(BaseModel):
+    """What the deploy gate decided about the new model."""
+
+    version: str = Field(description="The new model version, for example v2")
+    status: str = Field(description="Active (deployed), Held (needs review) or No change")
+    improved: list[MetricChange]
+    worsened: list[MetricChange]
+    precision: float | None
+    recall: float | None
+    f1: float | None
+    false_positive_rate: float | None
+    analyst_labels: dict[str, int] = Field(description="Labels trained on, counted per label")
+
+
+class RetrainRunStatus(BaseModel):
+    run_id: str
+    status: Literal["running", "finished", "failed"]
+    started_at: datetime
+    finished_at: datetime | None = None
+    outcome: RetrainOutcome | None = Field(None, description="Set when status is finished")
+    error: str | None = Field(None, description="Set when status is failed")
