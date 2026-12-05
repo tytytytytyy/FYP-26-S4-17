@@ -65,8 +65,12 @@ class ModelTrainer:
 
     Isolation Forest: looks only at normal flows, so it learns what normal looks like and flags
     anything very different. `contamination` is the share of normal flows it is allowed to call
-    odd. The scikit-learn default ("auto") flagged about 8% of normal flows in our test, which is
-    too noisy, so we use 0.01 (about 1%).
+    odd, so a lower value makes it flag fewer flows. The scikit-learn default ("auto") flagged
+    about 8% of normal flows in our test, which is too noisy. We first used 0.01 (1% false
+    alarms), then lowered it to 0.005 after the 3 Dec meeting, because the dashboard showed too
+    many false alarms. On the held-back set this halved the false alarms (3,876 to 2,063) and
+    the recall stayed the same, because every attack in CIC-IDS2017 is a type the Random Forest
+    already knows. The lab run has to show how it copes with traffic it has not seen.
 
     The caps only apply to training rows. The test set keeps its real proportions.
     """
@@ -76,7 +80,7 @@ class ModelTrainer:
         *,
         n_estimators: int = 100,
         min_samples_leaf: int = 2,
-        contamination: float | str = 0.01,
+        contamination: float | str = 0.005,
         benign_cap: int = 400_000,
         attack_cap: int = 100_000,
         anomaly_sample: int = 200_000,
