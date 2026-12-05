@@ -1,6 +1,7 @@
 // Every page in the app, which sidebar group it sits in and which roles can open it.
 // To add your page: set `element` for its path in App.jsx. Leave `roles` out if every role can open it.
-// Roles come from the backend: owner, analyst, senior_analyst, it_admin, ml_engineer, admin.
+// Roles come from the backend: owner, soc_manager, senior_analyst, analyst, it_admin, ml_engineer, admin.
+// Whitelist has no roles list because every member can view it; only owner + soc_manager can change it (on the page itself).
 
 export const CUSTOMER_NAV = [
   {
@@ -9,7 +10,7 @@ export const CUSTOMER_NAV = [
       { path: '/dashboard', label: 'Dashboard', owner: 'Jerome' },
       { path: '/alerts', label: 'Alert Queue', owner: 'Jerome / Mahalakshmi' },
       { path: '/alerts/history', label: 'Alert History', owner: 'Mahalakshmi' },
-      { path: '/escalated', label: 'Escalated to Me', owner: 'Mahalakshmi', roles: ['owner', 'senior_analyst'] },
+      { path: '/escalated', label: 'Escalated to Me', owner: 'Mahalakshmi', roles: ['owner', 'soc_manager', 'senior_analyst'] },
     ],
   },
   {
@@ -24,7 +25,7 @@ export const CUSTOMER_NAV = [
   {
     heading: 'Workspace',
     items: [
-      { path: '/team', label: 'Team', owner: 'Later sprint', roles: ['owner'] },
+      { path: '/team', label: 'Team', owner: 'Later sprint', roles: ['owner', 'soc_manager'] },
       { path: '/plan', label: 'Plan and Devices', owner: 'Later sprint', roles: ['owner'] },
       { path: '/settings', label: 'Workspace Settings', owner: 'Later sprint', roles: ['owner'] },
     ],

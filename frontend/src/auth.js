@@ -4,6 +4,7 @@ const ROLE_KEY = 'vigil_role'
 
 export const ROLE_NAMES = {
   owner: 'Workspace Owner',
+  soc_manager: 'SOC Manager',
   analyst: 'Analyst',
   senior_analyst: 'Senior Analyst',
   it_admin: 'IT Administrator',
