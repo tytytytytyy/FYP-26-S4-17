@@ -4,6 +4,8 @@ import { api } from '../api.js'
 import AuthLayout from '../components/AuthLayout.jsx'
 
 const EMPTY = { company: '', name: '', email: '', password: '', confirm: '' }
+import { PASSWORD_HINT, PASSWORD_MAX, PASSWORD_MIN } from '../password.js'
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 // Checks the form before sending it, with the messages from E-03 Sign-up Errors.
@@ -12,10 +14,9 @@ function validate(form, agreed) {
   if (!form.company.trim()) errors.company = 'Enter your company name.'
   if (!form.name.trim()) errors.name = 'Enter your name.'
   if (!EMAIL_RE.test(form.email.trim())) errors.email = 'Enter a valid email address.'
-  if (form.password.length < 8) errors.password = 'Use at least 8 characters.'
-  else if (!/\d/.test(form.password) || !/[^A-Za-z0-9]/.test(form.password)) {
-    errors.password = 'Needs a number and a symbol.'
-  }
+  // Same rule as the backend (schemas.py): 8 to 128 characters, no forced number or symbol.
+  if (form.password.length < PASSWORD_MIN) errors.password = `Use at least ${PASSWORD_MIN} characters.`
+  else if (form.password.length > PASSWORD_MAX) errors.password = `Use ${PASSWORD_MAX} characters or less.`
   if (form.confirm !== form.password) errors.confirm = 'Passwords do not match.'
   if (!agreed) errors.terms = 'You must accept the terms of use to register.'
   return errors
@@ -104,7 +105,7 @@ export default function SignUp() {
           <Field id="password" label="Password" type="password" value={form.password} onChange={set('password')} error={errors.password} autoComplete="new-password" />
           <Field id="confirm" label="Confirm password" type="password" value={form.confirm} onChange={set('confirm')} error={errors.confirm} autoComplete="new-password" />
         </div>
-        {!errors.password && <span className="hint" style={{ marginTop: -8 }}>8+ characters with a number and a symbol.</span>}
+        {!errors.password && <span className="hint" style={{ marginTop: -8 }}>{PASSWORD_HINT}</span>}
 
         <div>
           <label className="check">

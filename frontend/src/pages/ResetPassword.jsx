@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api.js'
 import AuthLayout from '../components/AuthLayout.jsx'
+import { PASSWORD_HINT, PASSWORD_MAX, PASSWORD_MIN } from '../password.js'
 
 const NOT_READY = 'Password reset is not available yet. Please try again later.'
 
@@ -70,8 +71,8 @@ export function ResetPassword() {
 
   async function onSubmit(e) {
     e.preventDefault()
-    if (password.length < 8 || !/\d/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
-      setError('Use 8 or more characters with a number and a symbol.')
+    if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) {
+      setError(`Use ${PASSWORD_MIN} to ${PASSWORD_MAX} characters.`)
       return
     }
     if (password !== confirm) {
@@ -119,7 +120,7 @@ export function ResetPassword() {
       <form className="auth-form" onSubmit={onSubmit} noValidate>
         <div>
           <h2>Set a new password</h2>
-          <p className="sub">8+ characters with a number and a symbol. You will be logged out everywhere.</p>
+          <p className="sub">{PASSWORD_HINT} You will be logged out everywhere.</p>
         </div>
         {error && <div className="banner banner-error" role="alert">{error}</div>}
         <div className="field">
