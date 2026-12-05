@@ -96,7 +96,8 @@ Connect: `ws://localhost:8000/ws/alerts?token=<JWT>` (`wss://` once deployed). E
 ## 5. Login and roles
 
 `Authorization: Bearer <JWT>` on every request except sign-up, verify, login and password reset.
-Roles (from the PRD): `owner`, `analyst`, `senior_analyst`, `it_admin`, `ml_engineer`, `admin`.
+Roles (from the PRD): `owner`, `soc_manager`, `analyst`, `senior_analyst`, `it_admin`, `ml_engineer`, `admin`.
+`soc_manager` has the same powers as `owner` for inviting and removing members, assigning alerts, handling escalations and managing the whitelist. Only the `owner` can give or remove the `soc_manager` role, and if the owner is suspended or deleted, ownership passes to the earliest-joined SOC Manager (UC-SU-30).
 Trial is a workspace state (`plan: "trial"`, `trial_ends_at`), not a role.
 
 ## 6. API list
