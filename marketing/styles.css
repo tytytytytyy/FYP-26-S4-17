@@ -1,5 +1,4 @@
-/* HITL IDS marketing site. Plain CSS, no build step. */
-
+/* Vigil marketing site. Plain CSS, no build step. */
 :root {
   --bg: #0b1220;
   --bg-alt: #0f182b;
@@ -278,4 +277,50 @@ p { margin: 0 0 1em; }
   html { scroll-behavior: auto; }
   .live-dot { animation: none; }
   .btn { transition: none; }
+}
+
+/* ---------- Added for Vigil: trial note, pricing, FAQ, call to action ---------- */
+
+.hero-note { color: var(--muted); font-size: 0.9rem; margin-top: 14px; }
+
+/* Pricing */
+.plans { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+.plan {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 26px;
+}
+.plan-trial { border-color: var(--accent); }
+.plan h3 { font-size: 1.05rem; }
+.price { font-size: 1.8rem; font-weight: 700; margin: 0 0 16px; }
+.price span { font-size: 0.9rem; font-weight: 400; color: var(--muted); }
+.plan ul { list-style: none; margin: 0 0 20px; padding: 0; color: var(--muted); font-size: 0.95rem; }
+.plan li { padding: 4px 0 4px 22px; position: relative; }
+.plan li::before { content: "✓"; position: absolute; left: 0; color: var(--accent); font-weight: 700; }
+.plan .btn { margin-top: auto; text-align: center; }
+.plans-note { color: var(--muted); font-size: 0.95rem; margin-top: 24px; max-width: 52em; }
+
+/* FAQ */
+.faq { display: grid; gap: 12px; max-width: 820px; }
+.faq details {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 22px;
+}
+.faq summary { cursor: pointer; font-weight: 600; }
+.faq details p { color: var(--muted); margin: 12px 0 0; }
+
+/* Call to action band (reuses the status layout) */
+.status-inner { flex-direction: column; }
+.status-inner h2 { margin: 0; }
+
+@media (max-width: 960px) {
+  .plans { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 680px) {
+  .plans { grid-template-columns: 1fr; }
 }
