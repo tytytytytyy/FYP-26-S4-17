@@ -7,6 +7,7 @@ from app.db import get_db
 from app.hub import hub
 from app.routers.alerts import router as alerts_router
 from app.routers.auth import router as auth_router
+from app.routers.dashboard import router as dashboard_router
 from app.routers.ingest import router as ingest_router
 from app.routers.model import router as model_router
 from app.routers.sensors import router as sensors_router
@@ -27,6 +28,8 @@ app.include_router(auth_router)
 app.include_router(model_router)
 app.include_router(ingest_router)
 app.include_router(sensors_router)
+# Before alerts_router, so /api/alerts/export.csv is not read as /api/alerts/{alert_id}.
+app.include_router(dashboard_router)
 app.include_router(alerts_router)
 
 
