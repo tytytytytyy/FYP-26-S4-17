@@ -63,3 +63,49 @@ export async function api(path, { method = 'GET', body, auth = false } = {}) {
   }
   return data
 }
+
+/**
+ * Downloads the alerts as a CSV file (U-09, UC-SU-19). Takes the same filters as GET /api/alerts:
+ *   downloadAlertsCsv({ status: 'New', severity: 'High', q: '10.0.0.5' })
+ */
+export async function downloadAlertsCsv(filters = {}) {
+  const token = getToken()
+  if (!token) {
+    clearSession()
+    window.location.assign('/login?expired=1')
+    return
+  }
+  const params = new URLSearchParams()
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') params.set(key, value)
+  })
+  const query = params.toString() ? `?${params}` : ''
+  let res
+  try {
+    res = await fetch(`${API_URL}/api/alerts/export.csv${query}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  } catch {
+    throw new ApiError('Cannot reach the server. Check that the backend is running.', 0)
+  }
+  if (res.status === 401) {
+    clearSession()
+    window.location.assign('/login?expired=1')
+    return
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => null)
+    throw new ApiError(errorMessage(body, res.status), res.status)
+  }
+  // Same name the backend gives it: vigil-alerts-20261205-2130.csv (the browser cannot read that header cross-site).
+  const d = new Date()
+  const pad = (n) => String(n).padStart(2, '0')
+  const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(await res.blob())
+  link.download = `vigil-alerts-${stamp}.csv`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
