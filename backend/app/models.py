@@ -88,3 +88,52 @@ class FlowRecord(Base):
     )
     # The whole flow as sent (formats.md section 1). JSONB on PostgreSQL, plain JSON in tests.
     data: Mapped[dict] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
+
+
+class Alert(Base):
+    """One alert raised by the scorer for one flow (formats.md section 3)."""
+
+    __tablename__ = "alerts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    # One flow raises at most one alert, so scoring a resent or repeated flow cannot duplicate it.
+    flow_pk: Mapped[int] = mapped_column(ForeignKey("flows.id"), unique=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
+    severity: Mapped[str] = mapped_column(String(10), index=True)
+    confidence: Mapped[float] = mapped_column(Float)
+    detection_type: Mapped[str] = mapped_column(String(20), index=True)
+    attack_category: Mapped[str | None] = mapped_column(String(100))
+    mitre_tactic: Mapped[str | None] = mapped_column(String(100))
+    mitre_technique: Mapped[str | None] = mapped_column(String(150))
+    # SHAP top features. Empty until the explanation step is built (the frontend handles null).
+    explanation: Mapped[list | None] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
+    status: Mapped[str] = mapped_column(String(20), default="New", index=True)
+    assigned_to_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    disposition: Mapped[str | None] = mapped_column(String(20), index=True)
+    disposition_reason: Mapped[str | None] = mapped_column(String(1000))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    # Names are copied so the alert still shows them after a sensor is renamed or deleted.
+    sensor_names: Mapped[list] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
+
+    flow: Mapped[FlowRecord] = relationship()
+    assigned_to: Mapped[User | None] = relationship(foreign_keys=[assigned_to_id])
+
+
+class AlertEvent(Base):
+    """One line of an alert's activity timeline (UC-SU-13)."""
+
+    __tablename__ = "alert_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    alert_id: Mapped[int] = mapped_column(ForeignKey("alerts.id", ondelete="CASCADE"), index=True)
+    # None means the system did it (for example "Alert created").
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    action: Mapped[str] = mapped_column(String(100))
+    note: Mapped[str | None] = mapped_column(String(1000))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    user: Mapped[User | None] = relationship()
