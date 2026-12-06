@@ -1,3 +1,4 @@
+
 """Alert queue and triage for the Analyst, Senior Analyst and Owner (UC-SU-08 to 18, 34, 35)."""
 
 from datetime import UTC, datetime
@@ -27,8 +28,22 @@ from app.security import require_role
 
 router = APIRouter(prefix="/api", tags=["alerts"])
 
-can_view = require_role(Role.owner, Role.analyst, Role.senior_analyst, Role.it_admin)
-can_triage = require_role(Role.owner, Role.analyst, Role.senior_analyst)
+# Roles allowed to view alerts
+can_view = require_role(
+    Role.owner,
+    Role.soc_manager,
+    Role.analyst,
+    Role.senior_analyst,
+    Role.it_admin,
+)
+
+# Roles allowed to perform alert triage
+can_triage = require_role(
+    Role.owner,
+    Role.soc_manager,
+    Role.analyst,
+    Role.senior_analyst,
+)
 
 SEVERITY_RANK = {"Low": 1, "Medium": 2, "High": 3, "Critical": 4}
 SORT_FIELDS = {"created_at", "severity", "confidence"}
@@ -40,6 +55,7 @@ def load_own_alert(db: Session, user: models.User, alert_id: int) -> models.Aler
         .options(joinedload(models.Alert.assigned_to), joinedload(models.Alert.flow))
         .where(models.Alert.id == alert_id)
     )
+
     # Another workspace's alert gets the same 404, so ids from other customers are not revealed.
     if alert is None or alert.workspace_id != user.workspace_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Alert not found")
@@ -67,6 +83,7 @@ def queue_query(
         .options(joinedload(models.Alert.assigned_to), joinedload(models.Alert.flow))
         .where(models.Alert.workspace_id == user.workspace_id)
     )
+
     if status_:
         stmt = stmt.where(models.Alert.status == status_.value)
     if severity:
