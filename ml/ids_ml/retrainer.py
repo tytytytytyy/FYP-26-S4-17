@@ -79,8 +79,7 @@ class ModelRetrainer:
         """
         if len(analyst) == 0:
             raise ValueError("No analyst labels to train on")
-        active = self._store.ensure_baseline()
-        active_report = self._store.report(active["id"])
+        active_report = self._store.report(self._store.live_version()["id"])
         if active_report["split"]["fingerprint"] != holdout_id:
             raise HoldoutMismatchError(
                 "The held-back set is different from the one the active model was measured on, "

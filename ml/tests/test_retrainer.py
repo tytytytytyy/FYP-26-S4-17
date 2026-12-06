@@ -135,6 +135,25 @@ def test_the_gate_compares_the_active_scores_with_the_new_ones(models_dir, split
     assert isinstance(new_scores, MetricsResult)
 
 
+def test_a_later_run_is_compared_with_the_model_that_is_live_now(models_dir, split, holdout_id):
+    retrainer(models_dir, FixedGate(GateOutcome.AUTO_APPROVED)).retrain(
+        split, analyst_labels(["Bot"] * 3), holdout_id
+    )
+    # On this tiny dataset versions 1 and 2 score the same, so version 2's scores are changed
+    # by hand to tell the two apart.
+    report_file = models_dir / "versions" / "2" / "report.json"
+    report = json.loads(report_file.read_text())
+    report["metrics"]["precision"] = 0.123
+    report_file.write_text(json.dumps(report))
+    second_gate = FixedGate(GateOutcome.NO_CHANGE)
+
+    retrainer(models_dir, second_gate).retrain(split, analyst_labels(["Bot"] * 3), holdout_id)
+
+    # Version 2 is live now, so its scores are the ones to beat, not the baseline's.
+    assert ModelVersionStore(models_dir).active()["id"] == 2
+    assert second_gate.seen[0]["precision"] == 0.123
+
+
 def test_a_different_held_back_set_is_refused(models_dir, split):
     with pytest.raises(HoldoutMismatchError):
         retrainer(models_dir).retrain(split, analyst_labels(["Bot"] * 3), "not-the-same-set")
