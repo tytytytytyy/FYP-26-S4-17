@@ -87,6 +87,8 @@ def test_retraining_saves_a_new_version_with_its_gate_result(models_dir, split, 
     report = store.report(2)
     assert report["gate"]["outcome"] == result.gate.outcome.value
     assert report["split"]["fingerprint"] == holdout_id
+    # The split settings are carried over from the baseline, so the next run can remake the split.
+    assert (report["split"]["seed"], report["split"]["test_size"]) == (42, 0.2)
     assert report["training"]["analyst_labels"] == {"BENIGN": 5, "Bot": 3}
     assert report["metrics"]["rows"] == len(split.test_labels)
     assert isinstance(result.metrics, MetricsResult)
