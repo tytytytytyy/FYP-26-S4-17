@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 240" width="1120" height="240" font-family="Inter, Segoe UI, Arial, sans-serif">
+<rect width="1120" height="240" fill="#000000"/>
+<rect x="0" y="40" width="230" height="120" fill="#141821" rx="0"/>
+<text x="20" y="80" font-size="28" fill="#60a5fa" font-weight="800" text-anchor="start">1</text>
+<text x="20" y="116" font-size="20" fill="#e5e7eb" font-weight="700" text-anchor="start">Capture</text>
+<text x="20" y="142" font-size="12" fill="#8b95a7" font-weight="400" text-anchor="start">Traffic becomes flow records</text>
+<line x1="230" y1="100" x2="286" y2="100" stroke="#60a5fa" stroke-width="2"/>
+<polygon points="286,94 296,100 286,106" fill="#60a5fa"/>
+<rect x="296" y="40" width="230" height="120" fill="#141821" rx="0"/>
+<text x="316" y="80" font-size="28" fill="#60a5fa" font-weight="800" text-anchor="start">2</text>
+<text x="316" y="116" font-size="20" fill="#e5e7eb" font-weight="700" text-anchor="start">Detect</text>
+<text x="316" y="142" font-size="12" fill="#8b95a7" font-weight="400" text-anchor="start">Two models score every flow</text>
+<line x1="526" y1="100" x2="582" y2="100" stroke="#60a5fa" stroke-width="2"/>
+<polygon points="582,94 592,100 582,106" fill="#60a5fa"/>
+<rect x="592" y="40" width="230" height="120" fill="#141821" rx="0"/>
+<text x="612" y="80" font-size="28" fill="#60a5fa" font-weight="800" text-anchor="start">3</text>
+<text x="612" y="116" font-size="20" fill="#e5e7eb" font-weight="700" text-anchor="start">Review</text>
+<text x="612" y="142" font-size="12" fill="#8b95a7" font-weight="400" text-anchor="start">Analysts close each alert</text>
+<line x1="822" y1="100" x2="878" y2="100" stroke="#60a5fa" stroke-width="2"/>
+<polygon points="878,94 888,100 878,106" fill="#60a5fa"/>
+<rect x="888" y="40" width="230" height="120" fill="#141821" rx="0"/>
+<text x="908" y="80" font-size="28" fill="#60a5fa" font-weight="800" text-anchor="start">4</text>
+<text x="908" y="116" font-size="20" fill="#e5e7eb" font-weight="700" text-anchor="start">Learn</text>
+<text x="908" y="142" font-size="12" fill="#8b95a7" font-weight="400" text-anchor="start">Decisions retrain the model</text>
+<path d="M 1003.0 160 L 1003.0 215 L 115.0 215 L 115.0 172" fill="none" stroke="#60a5fa" stroke-width="2" stroke-dasharray="6 6"/>
+<polygon points="109.0,172 115.0,162 121.0,172" fill="#60a5fa"/>
+<text x="559.0" y="236" font-size="13" fill="#8b95a7" font-weight="400" text-anchor="middle">Each decision makes the next detection better</text>
+</svg>

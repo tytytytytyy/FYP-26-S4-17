@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" font-family="Inter, Segoe UI, Arial, sans-serif">
+<rect width="640" height="360" fill="#0b0d12"/>
+<text x="32" y="44" font-size="15" fill="#e5e7eb" font-weight="700" text-anchor="start">Sensors</text>
+<line x1="320" y1="200" x2="110" y2="120" stroke="#2a3140" stroke-width="2"/>
+<rect x="80" y="102" width="60" height="36" fill="#1b2130" rx="0"/><rect x="92" y="116" width="36" height="4" fill="#8b95a7" rx="0"/><rect x="92" y="124" width="22" height="4" fill="#8b95a7" rx="0"/>
+<line x1="320" y1="200" x2="110" y2="280" stroke="#2a3140" stroke-width="2"/>
+<rect x="80" y="262" width="60" height="36" fill="#1b2130" rx="0"/><rect x="92" y="276" width="36" height="4" fill="#8b95a7" rx="0"/><rect x="92" y="284" width="22" height="4" fill="#8b95a7" rx="0"/>
+<line x1="320" y1="200" x2="530" y2="120" stroke="#2a3140" stroke-width="2"/>
+<rect x="500" y="102" width="60" height="36" fill="#1b2130" rx="0"/><rect x="512" y="116" width="36" height="4" fill="#8b95a7" rx="0"/><rect x="512" y="124" width="22" height="4" fill="#8b95a7" rx="0"/>
+<line x1="320" y1="200" x2="530" y2="280" stroke="#2a3140" stroke-width="2"/>
+<rect x="500" y="262" width="60" height="36" fill="#1b2130" rx="0"/><rect x="512" y="276" width="36" height="4" fill="#8b95a7" rx="0"/><rect x="512" y="284" width="22" height="4" fill="#8b95a7" rx="0"/>
+<line x1="320" y1="200" x2="320" y2="330" stroke="#2a3140" stroke-width="2"/>
+<rect x="290" y="312" width="60" height="36" fill="#1b2130" rx="0"/><rect x="302" y="326" width="36" height="4" fill="#8b95a7" rx="0"/><rect x="302" y="334" width="22" height="4" fill="#8b95a7" rx="0"/>
+<circle cx="320" cy="200" r="46" fill="#2563eb" fill-opacity="0.15" stroke="#2563eb" stroke-width="2"/>
+<text x="320" y="198" font-size="13" fill="#e5e7eb" font-weight="700" text-anchor="middle">sensor</text><text x="320" y="216" font-size="11" fill="#22c55e" font-weight="600" text-anchor="middle">online</text>
+<path d="M 260 92 q 15 -16 30 0 t 30 0 t 30 0 t 30 0" fill="none" stroke="#60a5fa" stroke-width="2"/>
+<text x="320" y="122" font-size="11" fill="#60a5fa" font-weight="600" text-anchor="middle">heartbeat every 30 s</text>
+</svg>
