@@ -85,6 +85,18 @@ class ModelVersionStore:
         self._save([entry])
         return entry
 
+    def live_version(self) -> dict:
+        """The version that is live now, registering the baseline first if nothing exists yet.
+
+        Retraining compares against this one. The first entry in the list is always the
+        baseline, which stops being live after the first deployment.
+        """
+        self.ensure_baseline()
+        active = self.active()
+        if active is None:
+            raise RuntimeError("No model version is active, so there is nothing to compare with.")
+        return active
+
     def add(self, models: TrainedModels, report: dict, status: VersionStatus, source: str) -> int:
         """Saves a trained model as a new version and returns its id.
 

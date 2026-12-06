@@ -84,7 +84,7 @@ A sensor with no heartbeat or flow batch for 3 minutes shows as **Offline**.
 
 ## 4. WebSocket messages
 
-Connect: `ws://localhost:8000/ws/alerts?token=<JWT>` (`wss://` once deployed). Every message has a `type` and `data`:
+Connect: `ws://localhost:8000/ws/alerts?token=<JWT>` (`wss://` once deployed). A missing or invalid token closes the socket with code `4401`. A dashboard only receives its own workspace's messages. Every message has a `type` and `data`:
 
 | type | data | Used by |
 | --- | --- | --- |
@@ -96,7 +96,8 @@ Connect: `ws://localhost:8000/ws/alerts?token=<JWT>` (`wss://` once deployed). E
 ## 5. Login and roles
 
 `Authorization: Bearer <JWT>` on every request except sign-up, verify, login and password reset.
-Roles (from the PRD): `owner`, `analyst`, `senior_analyst`, `it_admin`, `ml_engineer`, `admin`.
+Roles (from the PRD): `owner`, `soc_manager`, `analyst`, `senior_analyst`, `it_admin`, `ml_engineer`, `admin`.
+`soc_manager` has the same powers as `owner` for inviting and removing members, assigning alerts, handling escalations and managing the whitelist. Only the `owner` can give or remove the `soc_manager` role, and if the owner is suspended or deleted, ownership passes to the earliest-joined SOC Manager (UC-SU-30).
 Trial is a workspace state (`plan: "trial"`, `trial_ends_at`), not a role.
 
 ## 6. API list
@@ -133,7 +134,8 @@ Owners and dates match the Taiga Sprint 4 stories (both scripts).
 | GET `/api/me/triage-history` | Alerts I closed, with disposition and reason | UC-SU-18 | Mahalakshmi |
 | POST `/api/alerts/{id}/escalate` | `{"reason": "..."}`. Status goes to Escalated | UC-SU-34 | Mahalakshmi |
 | GET `/api/alerts?status=Escalated` | Review escalated alerts (Senior Analyst) | UC-SU-35 | Mahalakshmi |
-| GET, POST `/api/whitelist`; PATCH, DELETE `/api/whitelist/{id}` | Whitelist `{ip_or_cidr, note}`. Matching flows raise no alert | UC-SU-36 to 39 | Mahalakshmi |
+| GET `/api/whitelist` | List whitelist entries `[{id, ip_or_cidr, note, created_by, created_at}]`. Any workspace member can view | UC-SU-37 | Mahalakshmi |
+| POST `/api/whitelist`; PATCH, DELETE `/api/whitelist/{id}` | Add, edit or delete `{ip_or_cidr, note}`. Owner and SOC Manager only (others get `403`), because matching flows raise no alert | UC-SU-36, 38, 39 | Mahalakshmi |
 | WS `/ws/alerts` | Live messages (section 4) | UC-SU-08, 14 | Mahalakshmi |
 | GET `/api/dashboard/summary` | Counts by severity, attack category and status for the charts | UC-SU-14 | Jerome |
 | GET `/api/alerts/export.csv` | Same filters as `GET /api/alerts`, returns a CSV file | UC-SU-19 | Jerome |
@@ -172,13 +174,18 @@ detection rules, reports, email notifications, attack category mappings, global 
   "labels_used": 0,
   "models": ["Random Forest", "Isolation Forest"],
   "base_dataset": "CIC-IDS2017",
-  "labels_by_disposition": { "True Positive": 0, "Benign Positive": 0, "False Positive": 0 }
+  "labels_by_disposition": { "True Positive": 0, "Benign Positive": 0, "False Positive": 0 },
+  "by_category": [
+    { "category": "Bot", "flows": 288, "recall": 0.8229 },
+    { "category": "DDoS", "flows": 25603, "recall": 0.9994 }
+  ]
 }
 ```
 
 Send the login token in the header `Authorization: Bearer <token>`. Any logged-in user can call it; without a valid token it returns `401`.
 
 The four scores are measured on the held-back set. The label counts are 0 until analyst labels are stored.
+`by_category` lists every attack category A to Z, with the number of held-back flows (`flows`) and the share of them that raised an alert (`recall`). Precision and false positive rate per category are not given yet. The list is empty if the report has no per-category scores.
 If no model has been trained yet: `404 {"detail": "No model has been trained yet."}`.
 
 ## 8. Retrain the model (backend to dashboard)

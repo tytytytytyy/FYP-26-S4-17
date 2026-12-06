@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from app.schemas import Disposition, ModelPerformance
+from app.schemas import CategoryScore, Disposition, ModelPerformance
 
 METRICS_FILE = "baseline_metrics.json"
 MODEL_NAMES = ["Random Forest", "Isolation Forest"]
@@ -33,9 +33,23 @@ def read_model_performance(model_dir: str | Path) -> ModelPerformance:
         base_dataset=BASE_DATASET,
         # Analyst labels are not stored yet, so every count is 0 until they are.
         labels_by_disposition={disposition.value: 0 for disposition in Disposition},
+        by_category=read_category_scores(metrics),
     )
 
 
 def model_is_trained(model_dir: str | Path) -> bool:
     """True when a trained model's report exists, so there is something to retrain."""
     return (Path(model_dir) / METRICS_FILE).is_file()
+
+
+def read_category_scores(metrics: dict) -> list[CategoryScore]:
+    """Recall per attack category, A to Z.
+
+    The numbers are the `per_category` scores that training saves in baseline_metrics.json.
+    The list is empty when the report has none, for example one written by an older run.
+    """
+    per_category = metrics.get("per_category", {})
+    return [
+        CategoryScore(category=name, flows=scores["support"], recall=scores["recall"])
+        for name, scores in sorted(per_category.items())
+    ]

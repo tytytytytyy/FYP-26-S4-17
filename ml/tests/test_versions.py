@@ -69,6 +69,27 @@ def test_there_is_no_active_version_before_the_baseline_is_registered(store):
     assert store.versions() == []
 
 
+def test_the_live_version_is_the_baseline_until_something_is_deployed(store):
+    assert store.live_version()["id"] == 1
+    assert [v["id"] for v in store.versions()] == [1]
+
+
+def test_the_live_version_follows_a_deployment(store):
+    store.ensure_baseline()
+    report = {"trained_at": "2026-12-05T10:00:00+00:00", "metrics": {"precision": 0.95}}
+    version = store.add(fake_models("new"), report, VersionStatus.ACTIVE, "manual")
+
+    assert store.live_version()["id"] == version
+
+
+def test_a_held_version_does_not_become_the_live_one(store):
+    store.ensure_baseline()
+    report = {"trained_at": "2026-12-05T10:00:00+00:00", "metrics": {"precision": 0.5}}
+    store.add(fake_models("held"), report, VersionStatus.HELD, "manual")
+
+    assert store.live_version()["id"] == 1
+
+
 def test_a_held_version_is_saved_but_the_active_model_stays(store, models_dir):
     store.ensure_baseline()
 

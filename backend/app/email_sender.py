@@ -1,11 +1,12 @@
 """Sends account emails. For now it prints the link; Brevo replaces this in a later sprint."""
 
-BASE_URL = "http://localhost:8000"
+# The links open Jerome's frontend pages, which then call the backend.
+FRONTEND_URL = "http://localhost:5173"
 
 
 def send_verify_email(email: str, token: str) -> None:
-    print(f"[email to {email}] Verify your account: {BASE_URL}/api/auth/verify?token={token}")
+    print(f"[email to {email}] Verify your account: {FRONTEND_URL}/verify?token={token}")
 
 
 def send_reset_email(email: str, token: str) -> None:
-    print(f"[email to {email}] Reset your password with this token: {token}")
+    print(f"[email to {email}] Reset your password: {FRONTEND_URL}/reset-password?token={token}")

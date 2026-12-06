@@ -29,6 +29,7 @@ class Page(BaseModel, Generic[T]):
 
 class Role(str, Enum):
     owner = "owner"
+    soc_manager = "soc_manager"
     analyst = "analyst"
     senior_analyst = "senior_analyst"
     it_admin = "it_admin"
@@ -257,6 +258,14 @@ class DashboardSummary(BaseModel):
     by_status: dict[str, int]
 
 
+class CategoryScore(BaseModel):
+    """Recall for one attack category, measured on the held-back set."""
+
+    category: str = Field(description="The attack category, for example DDoS")
+    flows: int = Field(ge=0, description="Flows of this category in the held-back set")
+    recall: float = Field(ge=0, le=1, description="Share of those flows that raised an alert")
+
+
 class ModelPerformance(BaseModel):
     version: str
     trained_at: datetime
@@ -269,6 +278,9 @@ class ModelPerformance(BaseModel):
     base_dataset: str = Field(description="The public dataset the models were first trained on")
     labels_by_disposition: dict[str, int] = Field(
         default_factory=dict, description="Analyst labels collected since the last training"
+    )
+    by_category: list[CategoryScore] = Field(
+        default_factory=list, description="Recall per attack category, A to Z"
     )
 
 

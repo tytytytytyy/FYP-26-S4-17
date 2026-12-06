@@ -7,9 +7,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.email_sender import send_verify_email
+from app.email_sender import send_reset_email, send_verify_email
 from app.models import AuthToken, User, Workspace
-from app.schemas import LoginRequest, LoginResponse, Me, Role, TrialSignup
+from app.schemas import (
+    ForgotPassword,
+    LoginRequest,
+    LoginResponse,
+    Me,
+    ResetPassword,
+    Role,
+    TrialSignup,
+)
 from app.schemas import Workspace as WorkspaceOut
 from app.security import create_access_token, get_current_user, hash_password, verify_password
 
@@ -17,13 +25,14 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 TRIAL_DAYS = 14
 VERIFY_HOURS = 24
+RESET_HOURS = 0.25 #15 minutes
 
 
 def hash_token(raw: str) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
-def new_token(db: Session, user: User, purpose: str, hours: int) -> str:
+def new_token(db: Session, user: User, purpose: str, hours: float) -> str:
     """Saves a one-time token (hashed) and returns the raw token to email to the user."""
     raw = secrets.token_urlsafe(32)
     db.add(
@@ -136,3 +145,34 @@ def login(body: LoginRequest, db: Session = Depends(get_db)) -> LoginResponse:
 def logout(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> None:
     user.token_version += 1
     db.commit()
+
+@router.post("/forgot-password", status_code=status.HTTP_202_ACCEPTED)
+def forgot_password(body: ForgotPassword, db: Session = Depends(get_db)) -> dict:
+    user = db.scalar(select(User).where(User.email == body.email.lower()))
+    if user is not None:
+        raw = new_token(db, user, "reset", RESET_HOURS)
+        db.commit()
+        send_reset_email(user.email, raw)
+    # Same reply either way, so nobody can use this to check which emails have accounts.
+    return {"status": "If that email has an account, a reset link has been sent"}
+
+
+@router.post("/reset-password")
+def reset_password(body: ResetPassword, db: Session = Depends(get_db)) -> dict:
+    record = db.scalar(
+        select(AuthToken).where(
+            AuthToken.token_hash == hash_token(body.token), AuthToken.purpose == "reset"
+        )
+    )
+    now = datetime.now(UTC)
+    if record is None or record.used_at is not None or as_utc(record.expires_at) < now:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "This link is invalid or has expired")
+    user = db.get(User, record.user_id)
+    user.password_hash = hash_password(body.new_password)
+    user.token_version += 1  # logs out every device that was using the old password
+    user.failed_logins = 0
+    user.locked_until = None
+    user.email_verified = True  # they opened a link sent to this email, so it's theirs
+    record.used_at = now
+    db.commit()
+    return {"status": "password_reset"}
