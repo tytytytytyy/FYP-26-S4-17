@@ -134,7 +134,8 @@ Owners and dates match the Taiga Sprint 4 stories (both scripts).
 | GET `/api/me/triage-history` | Alerts I closed, with disposition and reason | UC-SU-18 | Mahalakshmi |
 | POST `/api/alerts/{id}/escalate` | `{"reason": "..."}`. Status goes to Escalated | UC-SU-34 | Mahalakshmi |
 | GET `/api/alerts?status=Escalated` | Review escalated alerts (Senior Analyst) | UC-SU-35 | Mahalakshmi |
-| GET, POST `/api/whitelist`; PATCH, DELETE `/api/whitelist/{id}` | Whitelist `{ip_or_cidr, note}`. Matching flows raise no alert | UC-SU-36 to 39 | Mahalakshmi |
+| GET `/api/whitelist` | List whitelist entries `[{id, ip_or_cidr, note, created_by, created_at}]`. Any workspace member can view | UC-SU-36 | Mahalakshmi |
+| POST `/api/whitelist`; PATCH, DELETE `/api/whitelist/{id}` | Add, edit or delete `{ip_or_cidr, note}`. Owner and SOC Manager only (others get `403`), because matching flows raise no alert | UC-SU-37 to 39 | Mahalakshmi |
 | WS `/ws/alerts` | Live messages (section 4) | UC-SU-08, 14 | Mahalakshmi |
 | GET `/api/dashboard/summary` | Counts by severity, attack category and status for the charts | UC-SU-14 | Jerome |
 | GET `/api/alerts/export.csv` | Same filters as `GET /api/alerts`, returns a CSV file | UC-SU-19 | Jerome |
