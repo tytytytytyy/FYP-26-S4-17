@@ -53,11 +53,8 @@ p { margin: 0 0 1em; }
   border-bottom: 1px solid var(--border);
 }
 .nav-inner { display: flex; align-items: center; justify-content: space-between; height: 64px; }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; }
-.brand-mark {
-  width: 22px; height: 22px; border-radius: 6px;
-  background: linear-gradient(135deg, var(--accent), #3b82f6);
-}
+.brand { display: flex; align-items: center; }
+.brand img { display: block; height: 40px; width: auto; }
 .nav nav { display: flex; align-items: center; gap: 24px; font-size: 0.95rem; }
 .nav nav a { text-decoration: none; color: var(--muted); }
 .nav nav a:hover { color: var(--text); }
