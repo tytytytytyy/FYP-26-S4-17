@@ -1,0 +1,32 @@
+# Makes the ML code installable, so the backend can use it with `pip install -e ml`
+# instead of adding the ml/ folder to the Python path.
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+# The import name is ids_ml and it must not change, because the backend imports it.
+name = "ids_ml"
+version = "0.1.0"
+description = "Machine learning part of the Human-in-the-Loop IDS dashboard: flow mapping, scoring and training"
+requires-python = ">=3.10"
+
+# Only what is needed to load the models and score flows. These versions are fixed on purpose:
+# a model file saved with one scikit-learn version may not load with another.
+dependencies = [
+    "scikit-learn==1.5.2",
+    "pandas==2.2.3",
+    "numpy==2.1.3",
+    "joblib==1.4.2",
+]
+
+[project.optional-dependencies]
+# SHAP explanations (stretch task), not needed to score flows.
+explain = ["shap==0.46.0"]
+# For working on the ML code: tests and notebooks.
+dev = ["pytest==8.3.4", "jupyter==1.1.1"]
+
+[tool.setuptools.packages.find]
+# Only the ids_ml package. The trained models stay in ml/models and are not part of it.
+include = ["ids_ml*"]

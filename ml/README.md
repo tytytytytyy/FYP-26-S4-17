@@ -11,6 +11,20 @@ What it must do (PRD 1.3):
 3. Score each flow: confidence, severity, detection type, attack category.
 4. "Retrain now": retrain on saved TP / BP / FP labels and report before/after scores.
 
+## Install the package
+
+The backend and the other tools import `ids_ml`. From the repo root, in your virtual environment:
+
+```
+pip install -e ml            # scorer and trainer (scikit-learn, pandas, numpy, joblib)
+pip install -e "ml[dev]"     # also pytest and jupyter, for working on the ML code
+pip install -e "ml[explain]" # also shap, not needed to score flows
+```
+
+The versions are fixed to the ones the models are trained with, because a model file saved with one
+scikit-learn version may not load with another. The trained models are not part of the package.
+They are read from `ml/models`.
+
 ## Train the baseline models
 
 Put the CIC-IDS2017 CSV files under `ml/data/` (any sub-folder), then from `ml/`:
