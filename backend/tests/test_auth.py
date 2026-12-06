@@ -169,3 +169,11 @@ def test_verify_token_cannot_reset_password(client):
     client.post("/api/auth/trial", json=SIGNUP)
     body = {"token": client.sent["ty@test.com"], "new_password": "newpass123"}
     assert client.post("/api/auth/reset-password", json=body).status_code == 400
+
+
+def test_password_length_limits(client):
+    for bad in ["a" * 7, "a" * 129]:
+        r = client.post("/api/auth/trial", json={**SIGNUP, "password": bad})
+        assert r.status_code == 422
+    r = client.post("/api/auth/trial", json={**SIGNUP, "password": "a" * 128})
+    assert r.status_code == 201
