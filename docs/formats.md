@@ -173,11 +173,16 @@ detection rules, reports, email notifications, attack category mappings, global 
   "labels_used": 0,
   "models": ["Random Forest", "Isolation Forest"],
   "base_dataset": "CIC-IDS2017",
-  "labels_by_disposition": { "True Positive": 0, "Benign Positive": 0, "False Positive": 0 }
+  "labels_by_disposition": { "True Positive": 0, "Benign Positive": 0, "False Positive": 0 },
+  "by_category": [
+    { "category": "Bot", "flows": 288, "recall": 0.8229 },
+    { "category": "DDoS", "flows": 25603, "recall": 0.9994 }
+  ]
 }
 ```
 
 Send the login token in the header `Authorization: Bearer <token>`. Any logged-in user can call it; without a valid token it returns `401`.
 
 The four scores are measured on the held-back set. The label counts are 0 until analyst labels are stored.
+`by_category` lists every attack category A to Z, with the number of held-back flows (`flows`) and the share of them that raised an alert (`recall`). Precision and false positive rate per category are not given yet. The list is empty if the report has no per-category scores.
 If no model has been trained yet: `404 {"detail": "No model has been trained yet."}`.
