@@ -3,23 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>HITL IDS | Machine-speed detection, human judgement</title>
-  <meta name="description" content="A live intrusion detection dashboard where machine learning flags suspicious network traffic in seconds and analysts decide what is real. Every decision helps the model improve.">
+  <title>Vigil | Machine-speed detection, human judgement</title>
+  <meta name="description" content="Vigil is a live intrusion detection dashboard where machine learning flags suspicious network traffic in seconds and analysts decide what is real. Try every feature free for 14 days.">
+  <link rel="icon" href="assets/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
+  <!--
+    "Start free trial" links go to the dashboard's sign-up page.
+    Until the dashboard is deployed (Sprint 7) this is the local address used in demos.
+    When it is deployed, replace every http://localhost:5173 below with the hosted address.
+  -->
+
   <header class="nav">
     <div class="wrap nav-inner">
       <a class="brand" href="#top">
-        <span class="brand-mark" aria-hidden="true"></span>
-        HITL IDS
+        <img src="assets/vigil-logo-dark.svg" alt="Vigil" width="96" height="40">
       </a>
       <nav aria-label="Main">
         <a href="#how">How it works</a>
         <a href="#features">Features</a>
-        <a href="#team">Team</a>
-        <a class="nav-cta" href="https://github.com/tytytytytyy/FYP-26-S4-17">GitHub</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#faq">FAQ</a>
+        <a class="nav-cta" href="http://localhost:5173/signup">Start free trial</a>
       </nav>
     </div>
   </header>
@@ -33,14 +41,15 @@
           <p class="eyebrow">Human-in-the-loop intrusion detection</p>
           <h1>Machine-speed detection.<br><span class="accent">Human judgement.</span></h1>
           <p class="lead">
-            A live network monitoring dashboard. Machine learning flags suspicious traffic
+            Vigil watches your network live. Machine learning flags suspicious traffic
             within seconds, and your analysts decide what is real. Every decision they make
             helps the model get better.
           </p>
           <div class="hero-actions">
-            <a class="btn btn-primary" href="#how">See how it works</a>
-            <a class="btn btn-ghost" href="https://github.com/tytytytytyy/FYP-26-S4-17">View the code</a>
+            <a class="btn btn-primary" href="http://localhost:5173/signup">Start free trial</a>
+            <a class="btn btn-ghost" href="#how">See how it works</a>
           </div>
+          <p class="hero-note">14 days with every feature. No credit card needed.</p>
         </div>
 
         <!-- Example alert, matches the agreed Alert format in docs/formats.md -->
@@ -55,7 +64,7 @@
           <dl class="alert-flow">
             <div><dt>Source</dt><dd>10.0.0.5:51514</dd></div>
             <div><dt>Destination</dt><dd>10.0.0.9:22</dd></div>
-            <div><dt>Sensor</dt><dd>sensor-1</dd></div>
+            <div><dt>Sensor</dt><dd>Office gateway</dd></div>
           </dl>
           <p class="alert-ask">Your call:</p>
           <div class="alert-actions">
@@ -71,7 +80,7 @@
     <!-- Problem -->
     <section class="section problem">
       <div class="wrap">
-        <h2>Why we are building this</h2>
+        <h2>Why we built Vigil</h2>
         <div class="cards three">
           <article class="card">
             <h3>Too many alerts</h3>
@@ -98,7 +107,7 @@
           <li class="step">
             <span class="step-num">1</span>
             <h3>Capture</h3>
-            <p>A small sensor on your network watches live traffic with CICFlowMeter and turns each connection into a flow record. It sends a heartbeat every 30 seconds and keeps flows safe if the server is briefly unreachable.</p>
+            <p>A small sensor on your network watches live traffic and turns each connection into a flow record. It sends a heartbeat every 30 seconds and keeps flows safe if the server is briefly unreachable.</p>
           </li>
           <li class="step">
             <span class="step-num">2</span>
@@ -126,38 +135,113 @@
         <div class="cards three">
           <article class="card feature">
             <h3>Live alert feed</h3>
-            <p>New alerts appear on the dashboard as they happen, pushed over WebSocket. No refreshing.</p>
+            <p>New alerts appear on the dashboard as they happen. No refreshing.</p>
           </article>
           <article class="card feature">
             <h3>Known attacks and anomalies</h3>
             <p>Catch familiar attack categories, plus strange behaviour that does not match anything seen before.</p>
           </article>
           <article class="card feature">
-            <h3>Confidence and severity</h3>
-            <p>Every alert shows how sure the model is and how serious the threat could be, from low to critical.</p>
+            <h3>Alerts that explain themselves</h3>
+            <p>Every alert shows its confidence, severity, MITRE ATT&amp;CK technique and the traffic features that triggered it.</p>
           </article>
           <article class="card feature">
             <h3>Three-way decisions</h3>
             <p>Benign Positive separates "real but harmless" from "wrong", giving the model clearer feedback.</p>
           </article>
           <article class="card feature">
-            <h3>Retrain on demand</h3>
-            <p>Retrain the model on your team's labels and compare its scores before and after.</p>
+            <h3>A model that keeps improving</h3>
+            <p>Your team's decisions retrain the model, and a new version only goes live if it scores better.</p>
           </article>
           <article class="card feature">
-            <h3>Reliable sensor</h3>
-            <p>Heartbeats show the sensor is alive, and a local buffer resends flows after a network drop.</p>
+            <h3>Easy, reliable sensor</h3>
+            <p>Install it on one Linux machine. Heartbeats show it is alive, and a local buffer resends flows after a network drop.</p>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- Status -->
+    <!-- Pricing -->
+    <section class="section" id="pricing">
+      <div class="wrap">
+        <h2>Simple pricing</h2>
+        <p class="section-lead">Try everything free, then pick a yearly plan by the number of devices you monitor. Every plan includes all features and unlimited analysts.</p>
+        <div class="plans">
+          <article class="plan plan-trial">
+            <h3>Free trial</h3>
+            <p class="price">$0 <span>for 14 days</span></p>
+            <ul>
+              <li>Every feature</li>
+              <li>1 sensor</li>
+              <li>Up to 5 team members</li>
+              <li>No credit card needed</li>
+            </ul>
+            <a class="btn btn-primary" href="http://localhost:5173/signup">Start free trial</a>
+          </article>
+          <article class="plan">
+            <h3>Up to 50 devices</h3>
+            <p class="price">$1,500 <span>per year</span></p>
+            <ul>
+              <li>Every feature</li>
+              <li>Unlimited analysts</li>
+            </ul>
+          </article>
+          <article class="plan">
+            <h3>Up to 200 devices</h3>
+            <p class="price">$4,800 <span>per year</span></p>
+            <ul>
+              <li>Every feature</li>
+              <li>Unlimited analysts</li>
+            </ul>
+          </article>
+          <article class="plan">
+            <h3>Up to 500 devices</h3>
+            <p class="price">$9,600 <span>per year</span></p>
+            <ul>
+              <li>Every feature</li>
+              <li>Unlimited analysts</li>
+            </ul>
+          </article>
+        </div>
+        <p class="plans-note">
+          More than 500 devices? Contact us for a quote. If you go over your device limit, you get a
+          warning and choose when to upgrade, so there is never a surprise charge. After the trial,
+          your workspace becomes read-only until you choose a plan.
+        </p>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section alt" id="faq">
+      <div class="wrap">
+        <h2>Questions</h2>
+        <div class="faq">
+          <details>
+            <summary>Does Vigil see the contents of my traffic?</summary>
+            <p>No. The sensor sends flow records only, such as IP addresses, ports, sizes and timings. It never sends packet contents, usernames, messages or files.</p>
+          </details>
+          <details>
+            <summary>What do I need to run the sensor?</summary>
+            <p>One Linux machine (Ubuntu 22.04 or 24.04) that can see your network traffic, for example through a switch mirror port, with outbound HTTPS to Vigil.</p>
+          </details>
+          <details>
+            <summary>Is my team's data used to train the model?</summary>
+            <p>Only if your workspace owner opts in. Sharing is off by default and can be turned off again at any time.</p>
+          </details>
+          <details>
+            <summary>What happens when my trial ends?</summary>
+            <p>Your workspace becomes read-only, so nothing is lost. Choose a yearly plan to keep monitoring.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Call to action -->
     <section class="section status">
       <div class="wrap status-inner">
-        <span class="pill pill-dev">In development</span>
-        <p>HITL IDS is being built as a final year project. Follow our progress on GitHub.</p>
-        <a class="btn btn-primary" href="https://github.com/tytytytytyy/FYP-26-S4-17">Follow on GitHub</a>
+        <h2>Ready to cut through the noise?</h2>
+        <p>Connect a sensor and see your first alerts in minutes.</p>
+        <a class="btn btn-primary" href="http://localhost:5173/signup">Start free trial</a>
       </div>
     </section>
 
@@ -167,10 +251,10 @@
         <h2>The team</h2>
         <p class="section-lead">Group FYP-26-S4-17</p>
         <ul class="team">
-          <li class="member"><span class="avatar" aria-hidden="true">T</span><p class="name">Tai</p><p class="role">Backend</p></li>
-          <li class="member"><span class="avatar" aria-hidden="true">L</span><p class="name">Leika</p><p class="role">Sensor</p></li>
+          <li class="member"><span class="avatar" aria-hidden="true">T</span><p class="name">Tai</p><p class="role">Backend and product owner</p></li>
+          <li class="member"><span class="avatar" aria-hidden="true">L</span><p class="name">Leika</p><p class="role">Sensor and scrum master</p></li>
           <li class="member"><span class="avatar" aria-hidden="true">K</span><p class="name">Khalis</p><p class="role">Machine learning</p></li>
-          <li class="member"><span class="avatar" aria-hidden="true">M</span><p class="name">Mahalakshmi</p><p class="role">Backend and frontend</p></li>
+          <li class="member"><span class="avatar" aria-hidden="true">M</span><p class="name">Mahalakshmi</p><p class="role">Alert triage</p></li>
           <li class="member"><span class="avatar" aria-hidden="true">J</span><p class="name">Jerome</p><p class="role">Frontend</p></li>
         </ul>
       </div>
@@ -180,7 +264,7 @@
 
   <footer class="footer">
     <div class="wrap footer-inner">
-      <p>HITL IDS · FYP-26-S4-17</p>
+      <p>Vigil · FYP-26-S4-17 · <a href="https://github.com/tytytytytyy/FYP-26-S4-17">Source code</a></p>
       <p>CSIT321 Final Year Project, University of Wollongong at SIM</p>
     </div>
   </footer>
