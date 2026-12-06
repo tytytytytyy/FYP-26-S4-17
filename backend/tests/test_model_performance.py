@@ -12,7 +12,16 @@ client = test_auth.client
 
 REPORT = {
     "trained_at": "2026-12-01T04:03:25+00:00",
-    "metrics": {"precision": 0.94, "recall": 0.91, "f1": 0.92, "false_positive_rate": 0.04},
+    "metrics": {
+        "precision": 0.94,
+        "recall": 0.91,
+        "f1": 0.92,
+        "false_positive_rate": 0.04,
+        "per_category": {
+            "DDoS": {"support": 200, "caught": 199, "recall": 0.995},
+            "Bot": {"support": 100, "caught": 80, "recall": 0.8},
+        },
+    },
 }
 
 
@@ -63,6 +72,22 @@ def test_label_counts_are_zero_until_labels_are_stored(client, auth, monkeypatch
     }
 
 
+def test_recall_per_attack_category_comes_from_the_file(client, auth, monkeypatch, tmp_path):
+    use_model_folder(monkeypatch, tmp_path, REPORT)
+    body = client.get("/api/model/performance", headers=auth).json()
+    assert body["by_category"] == [
+        {"category": "Bot", "flows": 100, "recall": 0.8},
+        {"category": "DDoS", "flows": 200, "recall": 0.995},
+    ]
+
+
+def test_a_report_without_category_scores_gives_an_empty_list(client, auth, monkeypatch, tmp_path):
+    metrics = {k: v for k, v in REPORT["metrics"].items() if k != "per_category"}
+    use_model_folder(monkeypatch, tmp_path, {**REPORT, "metrics": metrics})
+    body = client.get("/api/model/performance", headers=auth).json()
+    assert body["by_category"] == []
+
+
 def test_no_trained_model_gives_404(client, auth, monkeypatch, tmp_path):
     use_model_folder(monkeypatch, tmp_path)
     response = client.get("/api/model/performance", headers=auth)
@@ -75,7 +100,9 @@ def test_the_committed_baseline_file_matches_the_format(client, auth, monkeypatc
     if not (models_folder / "baseline_metrics.json").is_file():
         pytest.skip("no baseline_metrics.json in this checkout")
     use_model_folder(monkeypatch, models_folder)
-    assert client.get("/api/model/performance", headers=auth).status_code == 200
+    response = client.get("/api/model/performance", headers=auth)
+    assert response.status_code == 200
+    assert "DDoS" in [row["category"] for row in response.json()["by_category"]]
 
 
 def test_no_token_gives_401(client, monkeypatch, tmp_path):
