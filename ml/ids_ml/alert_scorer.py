@@ -3,6 +3,7 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from os import PathLike
+from pathlib import Path
 from typing import Any, Protocol
 
 import joblib
@@ -24,6 +25,10 @@ DEFAULT_THRESHOLD = 0.5
 # anomaly confidence of 1.0. The trainer measures the real value and saves it with the detector;
 # this one is only used for a detector that does not carry it.
 DEFAULT_ANOMALY_EXTREME = 0.1
+
+# The names of the two model files that ids_ml.train writes into the models folder.
+CLASSIFIER_FILE = "classifier.joblib"
+DETECTOR_FILE = "anomaly_detector.joblib"
 
 
 class Classifier(Protocol):
@@ -101,6 +106,36 @@ class AlertScorer:
     ) -> "AlertScorer":
         """Build a scorer from two models saved with joblib."""
         return cls(joblib.load(classifier_path), joblib.load(anomaly_detector_path), **options)
+
+    @classmethod
+    def load_from_folder(cls, models_dir: str | PathLike, **options: Any) -> "AlertScorer":
+        """Build a scorer from the folder that ids_ml.train writes the two models to."""
+        folder = Path(models_dir)
+        return cls.load(folder / CLASSIFIER_FILE, folder / DETECTOR_FILE, **options)
+
+    def score_flow(
+        self, flow: Mapping[str, Any], threshold: float = DEFAULT_THRESHOLD
+    ) -> Detection | None:
+        """One flow as the sensor sends it (docs/formats.md section 1), or None for no alert."""
+        return self.score_flows([flow], threshold)[0]
+
+    def score_flows(
+        self, flows: Sequence[Mapping[str, Any]], threshold: float = DEFAULT_THRESHOLD
+    ) -> list[Detection | None]:
+        """Flows as the sensor sends them, one result per flow in the same order.
+
+        Only each flow's `features` are used. The sensor already gave them the model's column
+        names and units (through FlowMapper), so nothing is mapped again here. A flow whose
+        features lack a column the model needs raises FeatureMappingError.
+        """
+        columns = self._mapper.feature_columns
+        features = pd.DataFrame([flow.get("features") or {} for flow in flows]).reindex(
+            columns=columns
+        )
+        incomplete = [name for name in columns if features[name].isna().any()]
+        if incomplete:
+            raise FeatureMappingError(incomplete)
+        return self.score_features(features, threshold)
 
     def score_row(
         self, raw: Mapping[str, Any], threshold: float = DEFAULT_THRESHOLD

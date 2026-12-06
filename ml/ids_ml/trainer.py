@@ -8,10 +8,12 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import IsolationForest, RandomForestClassifier
 
-from ids_ml.alert_scorer import BENIGN_LABEL, DEFAULT_ANOMALY_EXTREME
-
-CLASSIFIER_FILE = "classifier.joblib"
-DETECTOR_FILE = "anomaly_detector.joblib"
+from ids_ml.alert_scorer import (
+    BENIGN_LABEL,
+    CLASSIFIER_FILE,
+    DEFAULT_ANOMALY_EXTREME,
+    DETECTOR_FILE,
+)
 
 # Of the normal flows the Isolation Forest itself flags, the score below which 99% fall counts as
 # "most extreme". The scorer maps it to an anomaly confidence of 1.0.

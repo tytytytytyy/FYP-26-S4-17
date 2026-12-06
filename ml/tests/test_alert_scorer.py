@@ -1,3 +1,4 @@
+import joblib
 import numpy as np
 import pandas as pd
 import pytest
@@ -9,6 +10,7 @@ from ids_ml import (
     FeatureMappingError,
     SeverityRules,
 )
+from ids_ml.alert_scorer import CLASSIFIER_FILE, DETECTOR_FILE
 from sklearn.ensemble import IsolationForest, RandomForestClassifier
 
 COLUMNS = list(FEATURE_COLUMNS)
@@ -243,3 +245,87 @@ def test_models_saved_with_joblib_load_back(trained, tmp_path):
     loaded = AlertScorer.load(forest_path, isolation_path)
     (detection,) = loaded.score_features(flow_at(shift=8))
     assert detection.attack_category == "SSH-Patator"
+
+
+# Flows as the sensor sends them (docs/formats.md section 1): details about the flow, plus the
+# model's columns inside `features`.
+def sensor_flows(p_attack, decision):
+    frame = features(p_attack, decision)
+    return [
+        {"flow_id": f"flow-{number}", "src_ip": "10.0.0.5", "features": row.to_dict()}
+        for number, (_, row) in enumerate(frame.iterrows())
+    ]
+
+
+def test_score_flow_takes_one_flow_as_the_sensor_sends_it(scorer):
+    (flow,) = sensor_flows(0.92, 0.3)
+    detection = scorer.score_flow(flow)
+    assert detection.detection_type == "Known attack"
+    assert detection.attack_category == "SSH-Patator"
+    assert detection.confidence == pytest.approx(0.92)
+
+
+def test_score_flow_gives_none_for_normal_traffic(scorer):
+    (flow,) = sensor_flows(0.1, 0.3)
+    assert scorer.score_flow(flow) is None
+
+
+def test_score_flow_passes_the_threshold_on(scorer):
+    (flow,) = sensor_flows(0.6, 0.3)
+    assert scorer.score_flow(flow, threshold=0.5).detection_type == "Known attack"
+    assert scorer.score_flow(flow, threshold=0.7) is None
+
+
+def test_score_flows_keeps_the_input_order(scorer):
+    flows = sensor_flows([0.95, 0.1, 0.1], [0.3, 0.3, -0.2])
+    results = scorer.score_flows(flows)
+    assert [r.detection_type if r else None for r in results] == [
+        "Known attack",
+        None,
+        "Anomaly",
+    ]
+
+
+def test_score_flows_matches_scoring_the_features_directly(scorer):
+    frame = features([0.95, 0.1, 0.1, 0.6], [0.3, 0.3, -0.2, -0.05])
+    assert scorer.score_flows(sensor_flows([0.95, 0.1, 0.1, 0.6], [0.3, 0.3, -0.2, -0.05])) == (
+        scorer.score_features(frame)
+    )
+
+
+def test_score_flows_with_no_flows_gives_an_empty_list(scorer):
+    assert scorer.score_flows([]) == []
+
+
+def test_score_flows_rejects_a_bad_threshold_even_with_no_flows(scorer):
+    with pytest.raises(ValueError):
+        scorer.score_flows([], threshold=2)
+
+
+def test_score_flows_ignores_extra_features(scorer):
+    (flow,) = sensor_flows(0.92, 0.3)
+    flow["features"]["Not a model column"] = 123.0
+    assert scorer.score_flow(flow).attack_category == "SSH-Patator"
+
+
+def test_a_flow_missing_a_feature_raises_and_names_it(scorer):
+    good, bad = sensor_flows([0.9, 0.9], [0.3, 0.3])
+    del bad["features"][COLUMNS[5]]
+    with pytest.raises(FeatureMappingError) as error:
+        scorer.score_flows([good, bad])
+    assert error.value.missing == [COLUMNS[5]]
+
+
+def test_a_flow_without_features_raises(scorer):
+    with pytest.raises(FeatureMappingError) as error:
+        scorer.score_flow({"flow_id": "abc"})
+    assert error.value.missing == COLUMNS
+
+
+def test_load_from_folder_reads_the_files_that_training_writes(trained, tmp_path):
+    forest, isolation = trained
+    joblib.dump(forest, tmp_path / CLASSIFIER_FILE)
+    joblib.dump(isolation, tmp_path / DETECTOR_FILE)
+    scorer = AlertScorer.load_from_folder(tmp_path)
+    flow = {"flow_id": "abc", "features": flow_at(shift=8).iloc[0].to_dict()}
+    assert scorer.score_flow(flow).attack_category == "SSH-Patator"
