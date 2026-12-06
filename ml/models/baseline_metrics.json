@@ -1,5 +1,5 @@
 {
-  "trained_at": "2026-12-01T04:03:25+00:00",
+  "trained_at": "2026-12-05T06:45:27+00:00",
   "versions": {
     "scikit-learn": "1.5.2",
     "pandas": "2.2.3",
@@ -40,7 +40,7 @@
     "parameters": {
       "n_estimators": 100,
       "min_samples_leaf": 2,
-      "contamination": 0.01,
+      "contamination": 0.005,
       "benign_cap": 400000,
       "attack_cap": 100000,
       "anomaly_sample": 200000,
@@ -69,16 +69,16 @@
     "threshold": 0.5,
     "rows": 439957,
     "true_positives": 67001,
-    "false_positives": 3876,
-    "true_negatives": 368783,
+    "false_positives": 2063,
+    "true_negatives": 370596,
     "false_negatives": 297,
-    "precision": 0.945313712487831,
+    "precision": 0.970129155565852,
     "recall": 0.9955867930696306,
-    "f1": 0.9697991677220915,
-    "false_positive_rate": 0.01040092953611747,
+    "f1": 0.9826931256508412,
+    "false_positive_rate": 0.0055358920621801705,
     "benign_alerts": {
       "Known attack": 317,
-      "Anomaly": 3559
+      "Anomaly": 1746
     },
     "per_category": {
       "Bot": {
