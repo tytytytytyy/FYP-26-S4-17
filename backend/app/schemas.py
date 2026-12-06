@@ -29,6 +29,7 @@ class Page(BaseModel, Generic[T]):
 
 class Role(str, Enum):
     owner = "owner"
+    soc_manager = "soc_manager"
     analyst = "analyst"
     senior_analyst = "senior_analyst"
     it_admin = "it_admin"
