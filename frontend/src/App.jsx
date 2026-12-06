@@ -1,21 +1,53 @@
-import { useEffect, useState } from 'react'
+import { Navigate, Route, Routes } from 'react-router-dom'
+import { getRole, isLoggedIn } from './auth.js'
+import AppLayout from './components/AppLayout.jsx'
+import RequireAuth, { GuestOnly } from './components/RequireAuth.jsx'
+import { ALL_PAGES, canOpen, homeFor } from './nav.js'
+import CheckEmail from './pages/CheckEmail.jsx'
+import Dashboard from './pages/Dashboard.jsx'
+import Locked from './pages/Locked.jsx'
+import Login from './pages/Login.jsx'
+import Placeholder from './pages/Placeholder.jsx'
+import { ForgotPassword, ResetPassword } from './pages/ResetPassword.jsx'
+import SignUp from './pages/SignUp.jsx'
+import VerifyEmail from './pages/VerifyEmail.jsx'
 
-const API = 'http://localhost:8000'
+// Built pages. Add yours here with its path from nav.js; anything not listed shows a placeholder.
+const PAGES = {
+  '/dashboard': <Dashboard />,
+}
+
+// Shows the page if the user's role may open it, otherwise the locked message (E-05).
+function Gate({ item }) {
+  if (!canOpen(item, getRole())) return <Locked item={item} />
+  return PAGES[item.path] || <Placeholder />
+}
+
+function Home() {
+  return <Navigate to={isLoggedIn() ? homeFor(getRole()) : '/login'} replace />
+}
 
 export default function App() {
-  const [status, setStatus] = useState('checking...')
-
-  useEffect(() => {
-    fetch(`${API}/health`)
-      .then((res) => res.json())
-      .then((data) => setStatus(data.status))
-      .catch(() => setStatus('backend not reachable'))
-  }, [])
-
   return (
-    <main style={{ fontFamily: 'sans-serif', padding: 24 }}>
-      <h1>HITL IDS Dashboard</h1>
-      <p>Backend status: {status}</p>
-    </main>
+    <Routes>
+      {/* Before login */}
+      <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
+      <Route path="/signup" element={<GuestOnly><SignUp /></GuestOnly>} />
+      <Route path="/check-email" element={<CheckEmail />} />
+      <Route path="/verify" element={<VerifyEmail />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
+
+      {/* After login: every page sits inside the sidebar layout */}
+      <Route element={<RequireAuth><AppLayout /></RequireAuth>}>
+        {ALL_PAGES.map((item) => (
+          <Route key={item.path} path={item.path} element={<Gate item={item} />} />
+        ))}
+        <Route path="/feedback" element={<Placeholder />} />
+        <Route path="/profile" element={<Placeholder />} />
+      </Route>
+
+      <Route path="*" element={<Home />} />
+    </Routes>
   )
 }
