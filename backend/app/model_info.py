@@ -37,6 +37,11 @@ def read_model_performance(model_dir: str | Path) -> ModelPerformance:
     )
 
 
+def model_is_trained(model_dir: str | Path) -> bool:
+    """True when a trained model's report exists, so there is something to retrain."""
+    return (Path(model_dir) / METRICS_FILE).is_file()
+
+
 def read_category_scores(metrics: dict) -> list[CategoryScore]:
     """Recall per attack category, A to Z.
 

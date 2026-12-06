@@ -2,10 +2,11 @@
 
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.alerting import score_new_flows
 from app.db import get_db
 from app.models import FlowRecord, Sensor
 from app.routers.sensors import hash_key
@@ -37,6 +38,7 @@ def check_batch_size(flow_count: int) -> None:
 @router.post("/flows", status_code=status.HTTP_202_ACCEPTED)
 def ingest_flows(
     batch: FlowBatch,
+    background: BackgroundTasks,
     sensor: Sensor = Depends(get_sensor_from_key),
     db: Session = Depends(get_db),
 ) -> FlowBatchResult:
@@ -63,7 +65,9 @@ def ingest_flows(
     db.add_all(new_rows)
     sensor.last_seen = now  # flows prove the sensor is alive too (UC-SU-07 10a step 4)
     db.commit()
-    # Scoring the new rows into alerts is package D's step (alert storage), not done here.
+    # Score after the reply is sent, so the sensor gets its 202 fast (package D).
+    if new_rows:
+        background.add_task(score_new_flows, [row.id for row in new_rows])
     return FlowBatchResult(received=len(new_rows), duplicates=len(batch.flows) - len(new_rows))
 
 
