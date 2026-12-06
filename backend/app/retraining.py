@@ -142,10 +142,19 @@ def run_retraining(models_dir: str, data_dir: str, flows: Sequence[AnalystFlow])
         [flow.attack_category for flow in flows],
     )
     result = retrain_from_folder(data_dir, models_dir, analyst)
+    return outcome_from_result(result)
+
+
+def outcome_from_result(result) -> RetrainOutcome:
+    """Turns a RetrainResult from ids_ml into the API format.
+
+    `status` is the gate result the PRD names (Auto-approved, Held or No change), not the
+    version status that ids_ml stores (Active, Held or No change).
+    """
     gate = result.gate.to_dict()
     return RetrainOutcome(
         version=f"v{result.version_id}",
-        status=result.status.value,
+        status=gate["outcome"],
         improved=[MetricChange(**change) for change in gate["improved"]],
         worsened=[MetricChange(**change) for change in gate["worsened"]],
         precision=result.metrics.precision,

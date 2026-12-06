@@ -233,7 +233,7 @@ Errors: `409 {"detail": "A model retraining run is already in progress"}`,
 }
 ```
 
-- `outcome.status` is the deploy gate result (UC-ML-14 S-2): `Active` (better, so it was deployed), `Held` (a score got worse, so it
+- `outcome.status` is the deploy gate result (UC-ML-14 S-2): `Auto-approved` (nothing got worse and something got better, so the new model was deployed), `Held` (a score got worse, so it
   waits for review) or `No change` (nothing changed, so it was not deployed).
 - `improved` and `worsened` list the scores that moved. A metric is `precision`, `recall`, `false_positive_rate` or `recall: <attack category>`.
 - If training fails, `status` is `failed`, `outcome` is `null` and `error` has a short message.

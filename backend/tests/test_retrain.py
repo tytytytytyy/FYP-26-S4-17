@@ -1,9 +1,17 @@
 import json
+from types import SimpleNamespace
 
 import pytest
 from app.config import settings
 from app.main import app
-from app.retraining import AnalystFlow, RetrainRunner, get_label_source, get_retrain_job, get_runner
+from app.retraining import (
+    AnalystFlow,
+    RetrainRunner,
+    get_label_source,
+    get_retrain_job,
+    get_runner,
+    outcome_from_result,
+)
 from app.schemas import MetricChange, RetrainOutcome
 
 from tests import test_sensors
@@ -210,3 +218,29 @@ def test_the_runner_keeps_only_the_latest_runs():
     assert runner.status(run.run_id).status == "finished"
     with pytest.raises(KeyError):
         runner.status(first.run_id)
+
+
+def test_the_outcome_status_is_the_gate_result_not_the_version_status():
+    # ids_ml says the version became "Active", and the gate said "Auto-approved".
+    # The API shows the gate result, which is what the PRD (UC-ML-14) calls the three outcomes.
+    gate = {
+        "outcome": "Auto-approved",
+        "improved": [{"metric": "recall", "before": 0.9, "after": 0.95}],
+        "worsened": [],
+    }
+    result = SimpleNamespace(
+        version_id=2,
+        status=SimpleNamespace(value="Active"),
+        gate=SimpleNamespace(to_dict=lambda: gate),
+        metrics=SimpleNamespace(precision=0.97, recall=0.95, f1=0.96, false_positive_rate=0.01),
+        analyst_labels={"BENIGN": 1},
+    )
+
+    outcome = outcome_from_result(result)
+
+    assert outcome.version == "v2"
+    assert outcome.status == "Auto-approved"
+    assert outcome.improved == [MetricChange(metric="recall", before=0.9, after=0.95)]
+    assert outcome.worsened == []
+    assert outcome.recall == 0.95
+    assert outcome.analyst_labels == {"BENIGN": 1}

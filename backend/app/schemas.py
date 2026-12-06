@@ -393,7 +393,9 @@ class RetrainOutcome(BaseModel):
     """What the deploy gate decided about the new model."""
 
     version: str = Field(description="The new model version, for example v2")
-    status: str = Field(description="Active (deployed), Held (needs review) or No change")
+    status: str = Field(
+        description="Auto-approved (deployed), Held (needs review) or No change (not deployed)"
+    )
     improved: list[MetricChange]
     worsened: list[MetricChange]
     precision: float | None
