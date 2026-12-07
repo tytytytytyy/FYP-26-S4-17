@@ -469,3 +469,54 @@ class RetrainRunStatus(BaseModel):
     finished_at: datetime | None = None
     outcome: RetrainOutcome | None = Field(None, description="Set when status is finished")
     error: str | None = Field(None, description="Set when status is failed")
+
+
+# ---------- 9. Feedback (UC-SU-22, UC-AD-18) ----------
+
+FEEDBACK_MAX = 1000
+
+
+class FeedbackCategory(str, Enum):
+    bug = "Bug report"
+    feature = "Feature request"
+    general = "General"
+
+
+class FeedbackStatus(str, Enum):
+    new = "New"
+    reviewed = "Reviewed"
+
+
+class FeedbackCreate(BaseModel):
+    """Body of POST /api/feedback."""
+
+    category: FeedbackCategory
+    rating: int = Field(ge=1, le=5)
+    comments: str = Field(description=f"1 to {FEEDBACK_MAX} characters, spaces at the ends removed")
+
+    @field_validator("comments")
+    @classmethod
+    def check_comments(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Please enter your comments")
+        if len(value) > FEEDBACK_MAX:
+            raise ValueError("Comments must be 1,000 characters or less")
+        return value
+
+
+class FeedbackSender(BaseModel):
+    id: int
+    name: str
+    email: str
+
+
+class FeedbackEntry(BaseModel):
+    id: int
+    category: FeedbackCategory
+    rating: int
+    comments: str
+    status: FeedbackStatus
+    created_at: datetime
+    sender: FeedbackSender | None = Field(None, description="null if the user was deleted")
+    workspace: str | None = Field(None, description="Company name, null if the workspace was deleted")

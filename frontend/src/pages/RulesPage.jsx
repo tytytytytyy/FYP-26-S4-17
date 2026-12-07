@@ -128,7 +128,7 @@ function ThresholdCard({ canChange }) {
 function RuleDetails({ rule, canChange, onEdit, onDelete, onClose }) {
   return (
     <div className="overlay" onClick={onClose}>
-      <div className="card dialog dialog-wide" role="dialog" aria-modal="true" aria-labelledby="rule-details-title" onClick={(e) => e.stopPropagation()}>
+      <div className="card dialog rule-dialog" role="dialog" aria-modal="true" aria-labelledby="rule-details-title" onClick={(e) => e.stopPropagation()}>
         <h2 id="rule-details-title">{rule.name}</h2>
         {rule.description && <p>{rule.description}</p>}
         <dl className="sensors-details rule-details">

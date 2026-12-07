@@ -90,7 +90,7 @@ export default function RuleForm({ rule, onSaved, onCancel }) {
   return (
     <div className="overlay" onClick={onCancel}>
       <form
-        className="card dialog dialog-wide rule-form"
+        className="card dialog rule-dialog rule-form"
         role="dialog"
         aria-modal="true"
         aria-labelledby="rule-form-title"
