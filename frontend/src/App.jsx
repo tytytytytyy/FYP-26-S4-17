@@ -4,23 +4,30 @@ import AppLayout from './components/AppLayout.jsx'
 import RequireAuth, { GuestOnly } from './components/RequireAuth.jsx'
 import { ALL_PAGES, canOpen, homeFor } from './nav.js'
 import CheckEmail from './pages/CheckEmail.jsx'
+import ConnectSensorPage from './pages/ConnectSensorPage.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import Locked from './pages/Locked.jsx'
 import Login from './pages/Login.jsx'
 import Placeholder from './pages/Placeholder.jsx'
 import { ForgotPassword, ResetPassword } from './pages/ResetPassword.jsx'
+import SensorDetailsPage from './pages/SensorDetailsPage.jsx'
+import SensorsPage from './pages/SensorsPage.jsx'
 import SignUp from './pages/SignUp.jsx'
 import VerifyEmail from './pages/VerifyEmail.jsx'
 
 // Built pages. Add yours here with its path from nav.js; anything not listed shows a placeholder.
 const PAGES = {
   '/dashboard': <Dashboard />,
+  '/sensors': <SensorsPage />,
 }
 
+// Connect Sensor and Sensor Details are not in the sidebar, so they use the Sensors entry for its role check.
+const SENSORS = ALL_PAGES.find((p) => p.path === '/sensors')
+
 // Shows the page if the user's role may open it, otherwise the locked message (E-05).
-function Gate({ item }) {
+function Gate({ item, page }) {
   if (!canOpen(item, getRole())) return <Locked item={item} />
-  return PAGES[item.path] || <Placeholder />
+  return page || PAGES[item.path] || <Placeholder />
 }
 
 function Home() {
@@ -43,6 +50,8 @@ export default function App() {
         {ALL_PAGES.map((item) => (
           <Route key={item.path} path={item.path} element={<Gate item={item} />} />
         ))}
+        <Route path="/sensors/connect" element={<Gate item={SENSORS} page={<ConnectSensorPage />} />} />
+        <Route path="/sensors/:id" element={<Gate item={SENSORS} page={<SensorDetailsPage />} />} />
         <Route path="/feedback" element={<Placeholder />} />
         <Route path="/profile" element={<Placeholder />} />
       </Route>

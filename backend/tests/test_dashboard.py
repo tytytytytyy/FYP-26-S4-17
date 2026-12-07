@@ -127,7 +127,7 @@ def test_summary_only_counts_own_workspace(client):
 
 def test_summary_roles(client):
     owner, analyst, key, ws = setup_workspace(client)
-    for role in ("owner", "senior_analyst", "it_admin"):
+    for role in ("owner", "soc_manager", "senior_analyst", "it_admin"):
         headers = add_user(ws, role, f"{role}.check@a.com")
         assert client.get("/api/dashboard/summary", headers=headers).status_code == 200
     staff, _ = make_user(role="ml_engineer", email="ml@vigil.com")

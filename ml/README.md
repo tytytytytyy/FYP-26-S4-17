@@ -11,6 +11,20 @@ What it must do (PRD 1.3):
 3. Score each flow: confidence, severity, detection type, attack category.
 4. "Retrain now": retrain on saved TP / BP / FP labels and report before/after scores.
 
+## Install the package
+
+The backend and the other tools import `ids_ml`. From the repo root, in your virtual environment:
+
+```
+pip install -e ml            # scorer and trainer (scikit-learn, pandas, numpy, joblib)
+pip install -e "ml[dev]"     # also pytest and jupyter, for working on the ML code
+pip install -e "ml[explain]" # also shap, not needed to score flows
+```
+
+The versions are fixed to the ones the models are trained with, because a model file saved with one
+scikit-learn version may not load with another. The trained models are not part of the package.
+They are read from `ml/models`.
+
 ## Train the baseline models
 
 Put the CIC-IDS2017 CSV files under `ml/data/` (any sub-folder), then from `ml/`:
@@ -33,3 +47,23 @@ Written to `ml/models/`:
 - `baseline_metrics.json`: precision, recall, F1, false-positive rate and recall per attack
   category, with the number of test flows behind each score. Scores for Heartbleed, SQL injection
   and Infiltration rest on only a handful of flows.
+
+## Score flows (for the backend)
+
+Load the scorer once when the backend starts, then score each batch of flows from `POST /api/flows`:
+
+```python
+from ids_ml import AlertScorer
+
+scorer = AlertScorer.load_from_folder("ml/models")
+results = scorer.score_flows(flows, threshold=workspace_threshold)
+```
+
+- `flows` are the flows exactly as the sensor sends them (`docs/formats.md` section 1). Only each flow's
+  `features` is used, because the sensor already gave them the model's names and units.
+- `results` has one entry per flow, in the same order: a `Detection` (`detection_type`, `attack_category`,
+  `confidence`, `severity`) or `None` when no alert is needed. `score_flow(flow)` does the same for one flow.
+- A flow that lacks a feature the model needs raises `FeatureMappingError` and names the missing columns.
+- 500 flows take about 0.03 seconds. Run it as a background task, so the sensor still gets its `202` quickly.
+- The MITRE details, the alert row, the saving and the WebSocket message are added by the backend.
+  `explanation` (SHAP) is not built yet and stays null.

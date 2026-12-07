@@ -4,7 +4,7 @@ FastAPI uses these classes to check every request and response (bad data gets a 
 and to build the Swagger page at http://localhost:8000/docs.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 from ipaddress import IPv4Network, IPv6Network, ip_network
 from typing import Generic, Literal, TypeVar
@@ -29,6 +29,7 @@ class Page(BaseModel, Generic[T]):
 
 class Role(str, Enum):
     owner = "owner"
+    soc_manager = "soc_manager"
     analyst = "analyst"
     senior_analyst = "senior_analyst"
     it_admin = "it_admin"
@@ -257,6 +258,14 @@ class DashboardSummary(BaseModel):
     by_status: dict[str, int]
 
 
+class CategoryScore(BaseModel):
+    """Recall for one attack category, measured on the held-back set."""
+
+    category: str = Field(description="The attack category, for example DDoS")
+    flows: int = Field(ge=0, description="Flows of this category in the held-back set")
+    recall: float = Field(ge=0, le=1, description="Share of those flows that raised an alert")
+
+
 class ModelPerformance(BaseModel):
     version: str
     trained_at: datetime
@@ -269,6 +278,9 @@ class ModelPerformance(BaseModel):
     base_dataset: str = Field(description="The public dataset the models were first trained on")
     labels_by_disposition: dict[str, int] = Field(
         default_factory=dict, description="Analyst labels collected since the last training"
+    )
+    by_category: list[CategoryScore] = Field(
+        default_factory=list, description="Recall per attack category, A to Z"
     )
 
 
@@ -351,3 +363,52 @@ class MeUpdate(BaseModel):
         if self.name is None:
             raise ValueError("Nothing to update")
         return self
+
+
+# ---------- Model retraining (ML Engineer) ----------
+
+
+class RetrainRequest(BaseModel):
+    """Which labels to train on (UC-ML-14 S-1). Leave both empty for all accepted labels."""
+
+    date_from: date | None = None
+    date_to: date | None = None
+
+    @model_validator(mode="after")
+    def check_range(self) -> "RetrainRequest":
+        if self.date_from and self.date_to and self.date_from > self.date_to:
+            raise ValueError("date_from must not be after date_to")
+        return self
+
+
+class MetricChange(BaseModel):
+    """One score the deploy gate saw move, with its value before and after."""
+
+    metric: str = Field(description="For example precision, or recall: DDoS (one attack category)")
+    before: float | None
+    after: float | None
+
+
+class RetrainOutcome(BaseModel):
+    """What the deploy gate decided about the new model."""
+
+    version: str = Field(description="The new model version, for example v2")
+    status: str = Field(
+        description="Auto-approved (deployed), Held (needs review) or No change (not deployed)"
+    )
+    improved: list[MetricChange]
+    worsened: list[MetricChange]
+    precision: float | None
+    recall: float | None
+    f1: float | None
+    false_positive_rate: float | None
+    analyst_labels: dict[str, int] = Field(description="Labels trained on, counted per label")
+
+
+class RetrainRunStatus(BaseModel):
+    run_id: str
+    status: Literal["running", "finished", "failed"]
+    started_at: datetime
+    finished_at: datetime | None = None
+    outcome: RetrainOutcome | None = Field(None, description="Set when status is finished")
+    error: str | None = Field(None, description="Set when status is failed")

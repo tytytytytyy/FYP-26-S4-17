@@ -23,6 +23,8 @@ ml/data/
 *.joblib
 *.pkl
 mlruns/
+# Saved model versions made by retraining (each has its own model files and report)
+ml/models/versions/
 
 # Sensor local buffer
 sensor/buffer/
