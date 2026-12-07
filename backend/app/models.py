@@ -205,5 +205,7 @@ class AuditEntry(Base):
     workspace_id: Mapped[int | None] = mapped_column(ForeignKey("workspaces.id"), index=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
     action: Mapped[str] = mapped_column(String(100), index=True)
+    # What the action was done to, for example "Rule 3" (the PRD's who, action, target).
+    target: Mapped[str | None] = mapped_column(String(200))
     detail: Mapped[str | None] = mapped_column(String(1000))
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)

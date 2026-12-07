@@ -32,7 +32,7 @@ def to_out(user: User, allowed: Range) -> ThresholdSettings:
 def save(db: Session, user: User, value: float, action: str) -> None:
     old = user.workspace.min_confidence
     user.workspace.min_confidence = value
-    audit.record(db, user, action, f"Alert threshold {old:.2f} -> {value:.2f}")
+    audit.record(db, user, action, "Alert threshold", f"{old:.2f} -> {value:.2f}")
     db.commit()
 
 

@@ -45,9 +45,9 @@ def test_owner_and_manager_change_it_and_it_is_audited(client):
     with TestingSession() as db:
         assert db.get(models.Workspace, workspace_id).min_confidence == 0.65
         rows = list(db.scalars(select(models.AuditEntry)))
-    assert [row.detail for row in rows] == [
-        "Alert threshold 0.50 -> 0.70",
-        "Alert threshold 0.70 -> 0.65",
+    assert [(row.target, row.detail) for row in rows] == [
+        ("Alert threshold", "0.50 -> 0.70"),
+        ("Alert threshold", "0.70 -> 0.65"),
     ]
 
 

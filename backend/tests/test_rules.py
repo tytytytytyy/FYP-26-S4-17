@@ -37,12 +37,16 @@ def create(client, headers, **changes):
     return r.json()
 
 
-def audit_actions(workspace_id):
+def audit_rows(workspace_id):
     with TestingSession() as db:
         rows = db.scalars(
             select(models.AuditEntry).where(models.AuditEntry.workspace_id == workspace_id)
         )
-        return [row.action for row in rows]
+        return [(row.action, row.target, row.detail) for row in rows]
+
+
+def audit_actions(workspace_id):
+    return [action for action, _, _ in audit_rows(workspace_id)]
 
 
 # ---------- Create (UC-SU-40) ----------
@@ -58,7 +62,9 @@ def test_owner_creates_a_rule_and_it_is_audited(client):
     assert rule["conditions"] == [
         {"field": "dst_port", "operator": "equals", "value": "22", "value_to": None}
     ]
-    assert audit_actions(workspace_id) == ["Detection rule created"]
+    assert audit_rows(workspace_id) == [
+        ("Detection rule created", f"Rule {rule['id']}", "SSH from outside")
+    ]
 
 
 def test_soc_manager_can_create_but_analyst_cannot(client):

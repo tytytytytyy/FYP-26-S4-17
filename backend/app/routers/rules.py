@@ -127,7 +127,7 @@ def create_rule(body: RuleIn, user: User = Depends(can_manage), db: Session = De
     apply(rule, body)
     db.add(rule)
     db.flush()
-    audit.record(db, user, "Detection rule created", f"Rule {rule.id}: {rule.name}")
+    audit.record(db, user, "Detection rule created", f"Rule {rule.id}", rule.name)
     db.commit()
     return to_out(db, rule, 0)
 
@@ -142,7 +142,7 @@ def update_rule(
     apply(rule, body)
     rule.updated_at = datetime.now(UTC)
     # Alerts it already raised keep their copied rule name (UC-SU-42 post-condition 2).
-    audit.record(db, user, "Detection rule updated", f"Rule {rule.id}: {rule.name}")
+    audit.record(db, user, "Detection rule updated", f"Rule {rule.id}", rule.name)
     db.commit()
     return to_out(db, rule, alert_counts(db, [rule.id]).get(rule.id, 0))
 
@@ -156,7 +156,7 @@ def delete_rule(
     # Alerts it raised stay in the queue and keep the rule's name (UC-SU-43 post-condition 2).
     for link in db.scalars(select(RuleAlert).where(RuleAlert.rule_id == rule.id)):
         link.rule_id = None
-    audit.record(db, user, "Detection rule deleted", f"Rule {rule.id}: {rule.name}")
+    audit.record(db, user, "Detection rule deleted", f"Rule {rule.id}", rule.name)
     db.delete(rule)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
