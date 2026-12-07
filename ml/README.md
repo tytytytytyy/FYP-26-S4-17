@@ -67,3 +67,26 @@ results = scorer.score_flows(flows, threshold=workspace_threshold)
 - 500 flows take about 0.03 seconds. Run it as a background task, so the sensor still gets its `202` quickly.
 - The MITRE details, the alert row, the saving and the WebSocket message are added by the backend.
   `explanation` (SHAP) is not built yet and stays null.
+
+## Lab flow replay (demo without a live attack lab)
+
+`ids_ml/lab_replay.py` sends known flows to a running backend and checks which ones raise alerts.
+It picks flows from the held-back set (`models/holdout.joblib`), posts them to `POST /api/flows` with a
+sensor key, waits for the background scoring, reads the alerts from `GET /api/alerts` and compares them
+with the true labels.
+
+1. Start the backend and log in as an owner. Create a sensor (`POST /api/sensors`) and keep its key.
+2. From the `ml/` folder run:
+
+```bash
+python -m ids_ml.lab_replay --sensor-key <key> --token <login token>
+```
+
+It prints how many attacks raised an alert, how many normal flows raised a false alarm, the alert
+severities and the result for each attack type. Options: `--benign` (default 800 normal flows),
+`--per-attack` (default 25 flows per attack type; rarer types are sent whole), `--seed`,
+`--backend-url`, `--holdout`.
+
+This is a flow replay, not a packet replay (tcpreplay) and not independent proof of accuracy: the flows
+come from the same dataset family as the training data, and the sample caps big attack types, so the
+catch rate is not the same number as the recall in `baseline_metrics.json`.
