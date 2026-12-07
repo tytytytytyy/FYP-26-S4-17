@@ -311,3 +311,39 @@ h1, h2, h3 { margin: 0; line-height: 1.25; color: var(--text); }
   .dash-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dash-row-top, .dash-row-bottom { grid-template-columns: 1fr; }
 }
+
+/* ---------- Feedback (U-14 Send Feedback, S-05 Customer Feedback) ---------- */
+
+.field select, .field textarea {
+  width: 100%; min-width: 0; padding: 8px 12px;
+  font: inherit; color: var(--text);
+  background: var(--surface); border: 1px solid var(--input-border); border-radius: var(--radius);
+}
+.field select { min-height: 40px; }
+.field textarea { resize: vertical; min-height: 96px; }
+.field select:focus, .field textarea:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+.field select[aria-invalid='true'], .field textarea[aria-invalid='true'] { border-color: var(--danger); }
+.field-label { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.field-foot { display: flex; justify-content: space-between; gap: 8px; }
+.hint.over { color: var(--danger); }
+
+.dialog-wide { max-width: 420px; }
+.feedback-form { display: flex; flex-direction: column; gap: 12px; }
+.feedback-form .dialog-actions { margin-top: 4px; }
+.star-input { display: flex; gap: 2px; }
+.star-input button {
+  background: none; border: 0; padding: 0 2px; font-size: 24px; line-height: 1;
+  color: #d1d5db; cursor: pointer;
+}
+.star-input button.on { color: #f59e0b; }
+.star-input button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; border-radius: 4px; }
+
+.feedback-banner { margin-bottom: 14px; }
+.filter { min-width: 0 !important; width: 180px; }
+.feedback-table tbody tr { cursor: default; }
+.feedback-table td { vertical-align: top; font-size: 13px; }
+.feedback-comments { max-width: 360px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.stars { color: #f59e0b; letter-spacing: 1px; }
+.status-new { background: #eaf1fe; color: #1e40af; }
+.status-reviewed { background: #eceef1; color: var(--muted); }
+.pager { display: inline-flex; align-items: center; gap: 8px; }
