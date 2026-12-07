@@ -1,4 +1,5 @@
 import pytest
+
 from ids_ml import SeverityRules
 from ids_ml.severity import LEVELS
 

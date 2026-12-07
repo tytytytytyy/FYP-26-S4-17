@@ -3,13 +3,16 @@ import { getRole, isLoggedIn } from './auth.js'
 import AppLayout from './components/AppLayout.jsx'
 import RequireAuth, { GuestOnly } from './components/RequireAuth.jsx'
 import { ALL_PAGES, canOpen, homeFor } from './nav.js'
+import AdminFeedback from './pages/AdminFeedback.jsx'
 import CheckEmail from './pages/CheckEmail.jsx'
 import ConnectSensorPage from './pages/ConnectSensorPage.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import Locked from './pages/Locked.jsx'
 import Login from './pages/Login.jsx'
+import ModelsRetrainingPage from './pages/ModelsRetrainingPage.jsx'
 import Placeholder from './pages/Placeholder.jsx'
 import { ForgotPassword, ResetPassword } from './pages/ResetPassword.jsx'
+import RulesPage from './pages/RulesPage.jsx'
 import SensorDetailsPage from './pages/SensorDetailsPage.jsx'
 import SensorsPage from './pages/SensorsPage.jsx'
 import SignUp from './pages/SignUp.jsx'
@@ -19,6 +22,9 @@ import VerifyEmail from './pages/VerifyEmail.jsx'
 const PAGES = {
   '/dashboard': <Dashboard />,
   '/sensors': <SensorsPage />,
+  '/ml/models': <ModelsRetrainingPage />,
+  '/rules': <RulesPage />,
+  '/admin/feedback': <AdminFeedback />,
 }
 
 // Connect Sensor and Sensor Details are not in the sidebar, so they use the Sensors entry for its role check.
@@ -52,7 +58,6 @@ export default function App() {
         ))}
         <Route path="/sensors/connect" element={<Gate item={SENSORS} page={<ConnectSensorPage />} />} />
         <Route path="/sensors/:id" element={<Gate item={SENSORS} page={<SensorDetailsPage />} />} />
-        <Route path="/feedback" element={<Placeholder />} />
         <Route path="/profile" element={<Placeholder />} />
       </Route>
 
