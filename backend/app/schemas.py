@@ -462,11 +462,32 @@ class RetrainOutcome(BaseModel):
     analyst_labels: dict[str, int] = Field(description="Labels trained on, counted per label")
 
 
+class ModelScores(BaseModel):
+    """The active model's scores on the held-back set, kept so a run can show "before"."""
+
+    version: str
+    precision: float | None
+    recall: float | None
+    f1: float | None
+    false_positive_rate: float | None
+
+
+class RetrainPreview(BaseModel):
+    """What a run would train on, shown before the ML Engineer confirms (UC-ML-14 step 6)."""
+
+    labels: int = Field(description="Accepted labels in the scope, from opted-in workspaces")
+    labels_by_disposition: dict[str, int]
+    running: bool = Field(description="True while a run is in progress (5a)")
+
+
 class RetrainRunStatus(BaseModel):
     run_id: str
     status: Literal["running", "finished", "failed"]
     started_at: datetime
     finished_at: datetime | None = None
+    before: ModelScores | None = Field(
+        None, description="The active model's scores when the run started"
+    )
     outcome: RetrainOutcome | None = Field(None, description="Set when status is finished")
     error: str | None = Field(None, description="Set when status is failed")
 

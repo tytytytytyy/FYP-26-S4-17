@@ -147,6 +147,8 @@ Owners and dates match the Taiga Sprint 4 stories (both scripts).
 | GET `/api/model/performance` | Precision, recall, F1, false positive rate of the active model | UC-SU-45 | Khalis |
 | POST `/api/model/retrain` | Start retraining from TP/BP/FP labels (ML Engineer only). Returns `202` and a run id | UC-ML-14 | Khalis |
 | GET `/api/model/retrain/{run_id}` | How a retraining run is going, and the deploy gate result when it is done (ML Engineer only) | UC-ML-14 | Khalis |
+| GET `/api/model/retrain/preview` | Labels a run would use for `?date_from=&date_to=`, by disposition, and whether a run is in progress (ML Engineer only) | UC-ML-14 | Leika |
+| GET `/api/model/retrain/latest` | The most recent run since the server started, or `null` (ML Engineer only) | UC-ML-14 | Leika |
 
 ### Sprint 4 stretch: merged by 8 Dec
 
@@ -208,7 +210,9 @@ Both dates are optional (leave them out to use all accepted labels). The dates a
 
 ```json
 { "run_id": "9f1c0c0e6b5a4d7c8f3e2a1b4c5d6e7f", "status": "running", "started_at": "2026-12-05T08:00:00Z",
-  "finished_at": null, "outcome": null, "error": null }
+  "finished_at": null,
+  "before": { "version": "v1", "precision": 0.9701, "recall": 0.9956, "f1": 0.9827, "false_positive_rate": 0.0058 },
+  "outcome": null, "error": null }
 ```
 
 Errors: `409 {"detail": "A model retraining run is already in progress"}`,
@@ -244,6 +248,15 @@ Errors: `409 {"detail": "A model retraining run is already in progress"}`,
 - If training fails, `status` is `failed`, `outcome` is `null` and `error` has a short message.
 - Only one run can run at a time. Unknown run id: `404 {"detail": "No such retraining run"}`.
 - Runs are kept in memory, so a server restart forgets them.
+- `before` is the active model's scores when the run started (`null` fields if its report has none), so the page can show "0.97 vs 0.96".
+
+`GET /api/model/retrain/preview?date_from=2026-12-01&date_to=2026-12-05` (dates optional, same rules as the POST) shows what a run would train on before the ML Engineer confirms (UC-ML-14 step 6):
+
+```json
+{ "labels": 15, "labels_by_disposition": { "True Positive": 3, "Benign Positive": 2, "False Positive": 10 }, "running": false }
+```
+
+`GET /api/model/retrain/latest` returns the newest run in the same shape as above, or `null` if none has run since the server started.
 
 ## 9. Feedback (dashboard to backend)
 
