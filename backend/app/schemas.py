@@ -352,6 +352,7 @@ class Me(BaseModel):
     name: str
     email: EmailStr
     role: Role
+    created_at: datetime | None = None
     workspace: Workspace | None = Field(None, description="None for staff (Admin, ML Engineer)")
 
 

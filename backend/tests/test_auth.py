@@ -191,6 +191,7 @@ def test_get_me_shows_profile_and_trial(client):
     assert body["email"] == "ty@test.com"
     assert body["role"] == "owner"
     assert body["workspace"]["plan"] == "trial"
+    assert body["created_at"] is not None
 
 
 def test_get_me_needs_login(client):
@@ -212,7 +213,9 @@ def test_update_with_nothing_is_422(client):
     assert r.status_code == 422
 
 
-def test_change_password(client):
+def test_change_password(client, monkeypatch):
+    emailed = []
+    monkeypatch.setattr("app.routers.me.send_password_changed_email", emailed.append)
     signup_and_verify(client)
     old_token = login_token(client)
     body = {"current_password": "password123", "new_password": "newpass123"}
@@ -226,6 +229,8 @@ def test_change_password(client):
     assert client.post("/api/auth/login", json=LOGIN).status_code == 401
     new_login = {"email": "ty@test.com", "password": "newpass123"}
     assert client.post("/api/auth/login", json=new_login).status_code == 200
+    # The user is told their password changed (UC-SU-06 step 10).
+    assert emailed == ["ty@test.com"]
 
 
 def test_change_password_wrong_current_is_400(client):
@@ -233,6 +238,7 @@ def test_change_password_wrong_current_is_400(client):
     body = {"current_password": "wrongpass1", "new_password": "newpass123"}
     r = client.post("/api/me/password", json=body, headers=auth(login_token(client)))
     assert r.status_code == 400
+    assert r.json()["detail"] == "Incorrect current password"
 
 
 def test_change_password_same_as_old_is_400(client):
