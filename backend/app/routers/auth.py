@@ -53,7 +53,8 @@ def to_me(user: User) -> Me:
         if ws
         else None
     )
-    return Me(id=user.id,
+    return Me(
+        id=user.id,
         name=user.name,
         email=user.email,
         role=user.role,
