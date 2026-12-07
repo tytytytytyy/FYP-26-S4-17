@@ -6,10 +6,16 @@ import uuid
 from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Protocol
 
-from app.schemas import MetricChange, RetrainOutcome, RetrainRunStatus
+from fastapi import Depends
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import models
+from app.db import get_db
+from app.schemas import Disposition, MetricChange, RetrainOutcome, RetrainRunStatus
 
 logger = logging.getLogger(__name__)
 
@@ -29,9 +35,7 @@ class AnalystFlow:
 class LabelSource(Protocol):
     """Where the accepted analyst labels come from.
 
-    The alert and label tables belong to package D. This interface lets the retraining work
-    without them: the real source reads accepted labels of opted-in workspaces from the
-    database, and tests give a fixed list.
+    The real source reads the database. Tests give a fixed list instead.
     """
 
     def accepted_flows(
@@ -39,11 +43,42 @@ class LabelSource(Protocol):
     ) -> Sequence[AnalystFlow]: ...
 
 
-class NoLabelSource:
-    """Used until the alert tables exist: there are no labels, so nothing can be retrained."""
+class DatabaseLabelSource:
+    """Reads the labels analysts gave when they closed alerts, from the alerts table.
+
+    There is no review page yet (UC-ML-13 is a stretch goal), so every closed alert counts as
+    accepted. Only workspaces that opted in to model improvement share their labels.
+    """
+
+    def __init__(self, db: Session):
+        self._db = db
 
     def accepted_flows(self, date_from: date | None, date_to: date | None) -> Sequence[AnalystFlow]:
-        return []
+        """Closed alerts with a disposition, optionally limited by the day they were closed.
+
+        Both dates are included, so an alert closed during `date_to` still counts. Flows
+        without model features are skipped, because there is nothing to learn from.
+        """
+        query = (
+            select(models.Alert, models.FlowRecord.data)
+            .join(models.FlowRecord, models.Alert.flow_pk == models.FlowRecord.id)
+            .join(models.Workspace, models.Alert.workspace_id == models.Workspace.id)
+            .where(models.Workspace.model_improvement_opt_in.is_(True))
+            .where(models.Alert.disposition.in_([d.value for d in Disposition]))
+            .order_by(models.Alert.closed_at)
+        )
+        if date_from is not None:
+            query = query.where(models.Alert.closed_at >= datetime.combine(date_from, time(), UTC))
+        if date_to is not None:
+            next_day = date_to + timedelta(days=1)
+            query = query.where(models.Alert.closed_at < datetime.combine(next_day, time(), UTC))
+
+        flows = []
+        for alert, data in self._db.execute(query):
+            features = (data or {}).get("features")
+            if features:
+                flows.append(AnalystFlow(features, alert.disposition, alert.attack_category))
+        return flows
 
 
 class RunInProgressError(Exception):
@@ -125,8 +160,8 @@ def get_runner() -> RetrainRunner:
     return runner
 
 
-def get_label_source() -> LabelSource:
-    return NoLabelSource()
+def get_label_source(db: Session = Depends(get_db)) -> LabelSource:
+    return DatabaseLabelSource(db)
 
 
 def run_retraining(models_dir: str, data_dir: str, flows: Sequence[AnalystFlow]) -> RetrainOutcome:

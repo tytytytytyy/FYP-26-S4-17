@@ -199,7 +199,7 @@ Training takes minutes, so the dashboard starts a run and then checks on it. Bot
 { "date_from": "2026-12-01", "date_to": "2026-12-05" }
 ```
 
-Both dates are optional (leave them out to use all accepted labels). The reply is `202` with the run, while it is still running:
+Both dates are optional (leave them out to use all accepted labels). The dates are checked against the day the alert was closed, and both days are included. A label is the disposition of a closed alert. Only workspaces that opted in to model improvement share their labels, and until the review page exists every closed alert counts as accepted. The reply is `202` with the run, while it is still running:
 
 ```json
 { "run_id": "9f1c0c0e6b5a4d7c8f3e2a1b4c5d6e7f", "status": "running", "started_at": "2026-12-05T08:00:00Z",
