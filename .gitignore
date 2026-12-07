@@ -21,6 +21,9 @@ ml/data/
 *.pcap
 *.pcapng
 *.joblib
+# The two small models are kept in git so a fresh clone can score flows. holdout.joblib stays ignored.
+!ml/models/classifier.joblib
+!ml/models/anomaly_detector.joblib
 *.pkl
 mlruns/
 # Saved model versions made by retraining (each has its own model files and report)
