@@ -175,3 +175,17 @@ def test_the_retrain_endpoint_says_so_when_no_workspace_shared_labels(
 
     assert response.status_code == 409
     assert response.json() == {"detail": "No new labels available for the selected scope"}
+
+
+@pytest.mark.usefixtures("client")
+def test_alerts_raised_by_custom_rules_are_not_training_labels():
+    with TestingSession() as db:
+        workspace, sensor = add_workspace(db, opted_in=True)
+        add_alert(db, workspace, sensor, "True Positive", closed(5), category="DoS Hulk")
+        rule_alert = add_alert(db, workspace, sensor, "True Positive", closed(5), category="My typo")
+        rule_alert.detection_type = "Custom rule"
+        db.commit()
+
+        flows = DatabaseLabelSource(db).accepted_flows(None, None)
+
+    assert [f.attack_category for f in flows] == ["DoS Hulk"]

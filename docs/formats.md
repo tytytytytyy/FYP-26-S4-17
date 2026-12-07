@@ -69,18 +69,20 @@ A sensor with no heartbeat or flow batch for 3 minutes shows as **Offline**.
   "disposition_reason": null,
   "closed_at": null,
   "sensors": ["Office gateway"],
+  "rule_name": null,
   "flow": { "...": "the flow from section 1" }
 }
 ```
 
 - `severity`: Low, Medium, High, Critical
-- `detection_type`: "Known attack" (Random Forest) or "Anomaly" (Isolation Forest; `attack_category` and `mitre` are null)
+- `detection_type`: "Known attack" (Random Forest), "Anomaly" (Isolation Forest; `attack_category` and `mitre` are null) or "Custom rule" (a workspace detection rule matched; confidence is 1.0 and the rule sets severity and category)
 - `mitre`: from a lookup table per attack category
 - `explanation`: SHAP top features, highest impact first. May be null until SHAP is built; the frontend must handle null.
 - `status`: New, In Progress, On Hold, Escalated, Closed (exactly as in the PRD)
 - `assigned_to`: null, or `{"id": 3, "name": "Leika"}`
 - `disposition`: True Positive, Benign Positive, False Positive. Set only when closing, and `disposition_reason` is then required.
 - `sensors`: names of every sensor that saw this flow (the PRD merges duplicates from two sensors into one alert)
+- `rule_name`: the custom rule that raised the alert, or null. Kept after the rule is renamed or deleted
 
 ## 4. WebSocket messages
 
@@ -124,7 +126,10 @@ Owners and dates match the Taiga Sprint 4 stories (both scripts).
 | DELETE `/api/sensors/{id}` | Delete sensor (its key stops working at once) | UC-SU-29 | Leika |
 | POST `/api/flows` | Ingest flows (section 1) | UC-SU-07 | Leika |
 | POST `/api/sensors/heartbeat` | Heartbeat (section 2) | UC-SU-27 | Leika |
-| GET, PUT `/api/settings/thresholds` | Workspace alert threshold `{min_confidence}` (0 to 1, inside the global range) | UC-SU-44 | Leika |
+| GET, PUT `/api/settings/thresholds` | Workspace alert threshold. GET returns `{min_confidence, allowed_min, allowed_max, default}` (any member); PUT `{min_confidence}` (owner and SOC Manager), outside the global range: `422` | UC-SU-44 | Leika |
+| POST `/api/settings/thresholds/reset` | Back to the global default (owner and SOC Manager) | UC-SU-44 | Leika |
+| GET `/api/rules`, `/api/rules/{id}` | Custom detection rules `{id, name, description, conditions, match, severity, attack_category, is_active, alerts_triggered, created_by, created_at, updated_at}`. Any member can view | UC-SU-41 | Leika |
+| POST `/api/rules`; PUT, DELETE `/api/rules/{id}` | Create, edit (incl. `is_active`) or delete a rule. Owner and SOC Manager only (others get `403`). Name already used: `409`. Each condition is `{field, operator, value, value_to}`; `match` is `all` (AND) or `any` (OR) | UC-SU-40, 42, 43 | Leika |
 | GET `/api/alerts` | Queue: `?status=&severity=&detection_type=&q=&sort=-created_at&page=` | UC-SU-08 to 11 | Mahalakshmi |
 | GET `/api/alerts/{id}` | Alert details | UC-SU-12 | Mahalakshmi |
 | GET `/api/alerts/{id}/history` | Activity timeline `[{at, user, action, note}]` | UC-SU-13 | Mahalakshmi |
@@ -154,12 +159,12 @@ Owners and dates match the Taiga Sprint 4 stories (both scripts).
 | GET `/api/model/versions`; GET `/api/model/versions/{id}` | MLflow versions and their metrics | UC-ML-16, 17 | Khalis |
 | GET `/api/dispositions` | Review shared dispositions | UC-ML-13 | Khalis |
 | GET `/api/admin/audit-log` | `?user=&action=&from=&to=` | UC-AD-14, 15 | Jerome |
-| POST `/api/feedback`; GET `/api/admin/feedback` | Give feedback, admin reviews it | UC-SU-22, UC-AD-18 | Jerome |
+| POST `/api/feedback`; GET `/api/admin/feedback`; POST `/api/admin/feedback/{id}/review` | Give feedback, admin reviews it (section 9) | UC-SU-22, UC-AD-18 | Jerome |
 
 ### Later sprints (not in Sprint 4)
 
 Assign to a team member (`POST /api/alerts/{id}/assign` with `{"user_id": 3}`, UC-SU-32), team invites, plans and billing,
-detection rules, reports, email notifications, attack category mappings, global thresholds, scheduled retraining, rollback.
+reports, email notifications, attack category mappings, global thresholds, scheduled retraining, rollback.
 
 ## 7. Model performance (backend to dashboard)
 
@@ -168,18 +173,18 @@ detection rules, reports, email notifications, attack category mappings, global 
 ```json
 {
   "version": "v1",
-  "trained_at": "2026-12-01T04:03:25Z",
-  "precision": 0.9453,
+  "trained_at": "2026-12-07T12:12:40Z",
+  "precision": 0.9715,
   "recall": 0.9956,
-  "f1": 0.9698,
-  "false_positive_rate": 0.0104,
+  "f1": 0.9834,
+  "false_positive_rate": 0.0053,
   "labels_used": 0,
   "models": ["Random Forest", "Isolation Forest"],
   "base_dataset": "CIC-IDS2017",
   "labels_by_disposition": { "True Positive": 0, "Benign Positive": 0, "False Positive": 0 },
   "by_category": [
-    { "category": "Bot", "flows": 288, "recall": 0.8229 },
-    { "category": "DDoS", "flows": 25603, "recall": 0.9994 }
+    { "category": "Bot", "flows": 288, "recall": 0.8333 },
+    { "category": "DDoS", "flows": 25603, "recall": 0.9991 }
   ]
 }
 ```
@@ -252,3 +257,42 @@ Errors: `409 {"detail": "A model retraining run is already in progress"}`,
 ```
 
 `GET /api/model/retrain/latest` returns the newest run in the same shape as above, or `null` if none has run since the server started.
+
+## 9. Feedback (dashboard to backend)
+
+`POST /api/feedback`: a customer sends feedback (UC-SU-22). Any customer role can send it; Vigil staff (`admin`, `ml_engineer`) get `403`.
+
+```json
+{ "category": "Bug report", "rating": 4, "comments": "The alerts chart froze once." }
+```
+
+- `category` is `Bug report`, `Feature request` or `General`. `rating` is 1 to 5.
+- `comments` is required and at most 1,000 characters after spaces at the ends are removed.
+  Too long: `422` with the message `Comments must be 1,000 characters or less`.
+- The reply is `201` with the saved entry (shape below).
+
+`GET /api/admin/feedback?category=&rating=&status=&page=1&page_size=50`: admins only (`403` for anyone else). Feedback from every workspace,
+newest first, 50 a page by default (UC-AD-18). Every filter is optional. `status` is `New` or `Reviewed`.
+
+```json
+{
+  "items": [
+    {
+      "id": 12,
+      "category": "Bug report",
+      "rating": 4,
+      "comments": "The alerts chart froze once.",
+      "status": "New",
+      "created_at": "2026-12-07T15:02:11Z",
+      "sender": { "id": 7, "name": "Jerome Tan", "email": "jerome.tan@acme.com.sg" },
+      "workspace": "Acme Pte Ltd"
+    }
+  ],
+  "total": 1
+}
+```
+
+`sender` is `null` if the user was deleted, and `workspace` is `null` if the workspace was deleted.
+
+`POST /api/admin/feedback/{id}/review`: an admin marks one entry as `Reviewed` (wireframe S-05). Returns the entry. Doing it twice changes nothing.
+Unknown id: `404 {"detail": "Feedback not found"}`.

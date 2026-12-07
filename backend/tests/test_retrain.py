@@ -2,6 +2,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from app import models
 from app.config import settings
 from app.main import app
 from app.retraining import (
@@ -15,7 +16,7 @@ from app.retraining import (
 from app.schemas import MetricChange, RetrainOutcome
 
 from tests import test_sensors
-from tests.test_sensors import make_user
+from tests.test_sensors import TestingSession, make_user
 
 # The same test client and in-memory database that the sensor tests use.
 client = test_sensors.client
@@ -314,3 +315,26 @@ def test_only_an_ml_engineer_can_preview_or_see_the_latest_run(client, setup):
     for path in ("/api/model/retrain/preview", "/api/model/retrain/latest"):
         assert client.get(path).status_code == 401
         assert client.get(path, headers=owner).status_code == 403
+
+
+def audit_lines():
+    with TestingSession() as db:
+        return [(row.action, row.target, row.detail) for row in db.query(models.AuditEntry)]
+
+
+def test_start_and_gate_outcome_go_in_the_audit_log(client, engineer, setup):
+    run_id = client.post("/api/model/retrain", headers=engineer).json()["run_id"]
+
+    assert audit_lines() == [
+        ("Model retraining started", "Model", f"Run {run_id[:8]}: 2 labels"),
+        ("Model retraining finished", "Model", f"Run {run_id[:8]}: v2 Held"),
+    ]
+
+
+def test_a_failed_run_is_audited_as_failed(client, engineer, setup):
+    _, _, job = setup
+    job.error = RuntimeError("boom")
+
+    run_id = client.post("/api/model/retrain", headers=engineer).json()["run_id"]
+
+    assert audit_lines()[-1] == ("Model retraining finished", "Model", f"Run {run_id[:8]}: failed")

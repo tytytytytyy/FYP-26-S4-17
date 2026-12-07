@@ -15,7 +15,14 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.db import get_db
-from app.schemas import Disposition, MetricChange, ModelScores, RetrainOutcome, RetrainRunStatus
+from app.schemas import (
+    DetectionType,
+    Disposition,
+    MetricChange,
+    ModelScores,
+    RetrainOutcome,
+    RetrainRunStatus,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +54,8 @@ class DatabaseLabelSource:
     """Reads the labels analysts gave when they closed alerts, from the alerts table.
 
     There is no review page yet (UC-ML-13 is a stretch goal), so every closed alert counts as
-    accepted. Only workspaces that opted in to model improvement share their labels.
+    accepted. Only workspaces that opted in to model improvement share their labels, and
+    alerts raised by custom detection rules are left out.
     """
 
     def __init__(self, db: Session):
@@ -65,6 +73,9 @@ class DatabaseLabelSource:
             .join(models.Workspace, models.Alert.workspace_id == models.Workspace.id)
             .where(models.Workspace.model_improvement_opt_in.is_(True))
             .where(models.Alert.disposition.in_([d.value for d in Disposition]))
+            # A custom rule raised these, not the model, and their category is free text typed
+            # by the owner, so training on them could teach the model a made-up class.
+            .where(models.Alert.detection_type != DetectionType.custom_rule.value)
             .order_by(models.Alert.closed_at)
         )
         if date_from is not None:

@@ -5,8 +5,13 @@ from collections.abc import Callable, Sequence
 from datetime import date
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app import audit
 
 from app.config import settings
+from app.db import get_db
+from app.models import AuditEntry, User
 from app.model_info import (
     ModelNotAvailableError,
     model_is_trained,
@@ -47,14 +52,12 @@ def model_performance() -> ModelPerformance:
         raise HTTPException(status_code=404, detail=str(error)) from error
 
 
-@router.post(
-    "/retrain",
-    status_code=status.HTTP_202_ACCEPTED,
-    dependencies=[Depends(require_role(Role.ml_engineer))],
-)
+@router.post("/retrain", status_code=status.HTTP_202_ACCEPTED)
 def start_retraining(
     background: BackgroundTasks,
     request: RetrainRequest = Body(default_factory=RetrainRequest),
+    user: User = Depends(require_role(Role.ml_engineer)),
+    db: Session = Depends(get_db),
     runner: RetrainRunner = Depends(get_runner),
     labels: LabelSource = Depends(get_label_source),
     job: Callable[[str, str, Sequence[AnalystFlow]], object] = Depends(get_retrain_job),
@@ -77,9 +80,36 @@ def start_retraining(
     except RunInProgressError:
         raise HTTPException(status.HTTP_409_CONFLICT, IN_PROGRESS) from None
 
+    # UC-ML-14 step 10: the start and the gate outcome both go in the audit log.
+    audit.record(
+        db, user, "Model retraining started", "Model", f"Run {run.run_id[:8]}: {len(flows)} labels"
+    )
+    db.commit()
+
     models_dir, data_dir = settings.ml_models_dir, settings.ml_data_dir
-    background.add_task(runner.execute, run.run_id, lambda: job(models_dir, data_dir, flows))
+    bind, user_id = db.get_bind(), user.id
+
+    def run_and_record() -> None:
+        runner.execute(run.run_id, lambda: job(models_dir, data_dir, flows))
+        record_outcome(bind, user_id, runner.status(run.run_id))
+
+    background.add_task(run_and_record)
     return run
+
+
+def record_outcome(bind, user_id: int, run: RetrainRunStatus) -> None:
+    """Writes how a run ended to the audit log. The request's session is closed by now."""
+    if run.outcome is not None:
+        detail = f"Run {run.run_id[:8]}: {run.outcome.version} {run.outcome.status}"
+    else:
+        detail = f"Run {run.run_id[:8]}: failed"
+    with Session(bind) as db:
+        db.add(
+            AuditEntry(
+                user_id=user_id, action="Model retraining finished", target="Model", detail=detail
+            )
+        )
+        db.commit()
 
 
 @router.get("/retrain/preview", dependencies=[Depends(require_role(Role.ml_engineer))])

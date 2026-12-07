@@ -12,6 +12,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, IPvAnyAddress, field_validator, model_validator
 
+from app.rules import check_condition
+
 T = TypeVar("T")
 
 MAX_FLOWS_PER_BATCH = 500
@@ -141,6 +143,7 @@ class Severity(str, Enum):
 class DetectionType(str, Enum):
     known_attack = "Known attack"  # Random Forest
     anomaly = "Anomaly"  # Isolation Forest
+    custom_rule = "Custom rule"  # a workspace's own detection rule (UC-SU-40)
 
 
 class AlertStatus(str, Enum):
@@ -188,6 +191,7 @@ class Alert(BaseModel):
     disposition_reason: str | None = None
     closed_at: datetime | None = None
     sensors: list[str] = Field(default_factory=list, description="Names of sensors that saw it")
+    rule_name: str | None = Field(None, description="The custom rule that raised it, if any")
     flow: Flow
 
 
@@ -247,6 +251,55 @@ class Thresholds(BaseModel):
     min_confidence: float = Field(
         ge=0, le=1, description="Alerts below this confidence are not raised"
     )
+
+
+class ThresholdSettings(Thresholds):
+    """GET /api/settings/thresholds: the workspace threshold and the range it must stay in."""
+
+    allowed_min: float = Field(description="Lowest threshold allowed, set by the ML Engineer")
+    allowed_max: float = Field(description="Highest threshold allowed, set by the ML Engineer")
+    default: float = Field(description="Global default, used by Reset to Default")
+
+
+# ---------- Detection rules ----------
+
+
+class RuleCondition(BaseModel):
+    """One condition of a rule (UC-SU-40 S-1), for example dst_port equals 22."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    field: Literal["src_ip", "dst_ip", "src_port", "dst_port", "protocol", "total_bytes", "duration_ms"]
+    operator: Literal["equals", "not_equals", "greater_than", "less_than", "in_range", "in_subnet"]
+    value: str = Field(max_length=50)
+    value_to: str | None = Field(None, max_length=50, description="Upper end, for in_range only")
+
+    @model_validator(mode="after")
+    def check_value(self) -> "RuleCondition":
+        self.value, self.value_to = check_condition(self.field, self.operator, self.value, self.value_to)
+        return self
+
+
+class RuleIn(BaseModel):
+    """Body of POST /api/rules and PUT /api/rules/{id}."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)  # "  " counts as empty
+
+    name: str = Field(min_length=1, max_length=100)
+    description: str | None = Field(None, max_length=500)
+    conditions: list[RuleCondition] = Field(min_length=1, max_length=10)
+    match: Literal["all", "any"] = Field("all", description="all = AND, any = OR")
+    severity: Severity
+    attack_category: str = Field(min_length=1, max_length=100)
+    is_active: bool = True
+
+
+class Rule(RuleIn):
+    id: int
+    alerts_triggered: int = Field(0, description="Alerts this rule has raised")
+    created_by: UserRef | None = None
+    created_at: datetime
+    updated_at: datetime
 
 
 # ---------- Dashboard and model ----------
@@ -437,3 +490,54 @@ class RetrainRunStatus(BaseModel):
     )
     outcome: RetrainOutcome | None = Field(None, description="Set when status is finished")
     error: str | None = Field(None, description="Set when status is failed")
+
+
+# ---------- 9. Feedback (UC-SU-22, UC-AD-18) ----------
+
+FEEDBACK_MAX = 1000
+
+
+class FeedbackCategory(str, Enum):
+    bug = "Bug report"
+    feature = "Feature request"
+    general = "General"
+
+
+class FeedbackStatus(str, Enum):
+    new = "New"
+    reviewed = "Reviewed"
+
+
+class FeedbackCreate(BaseModel):
+    """Body of POST /api/feedback."""
+
+    category: FeedbackCategory
+    rating: int = Field(ge=1, le=5)
+    comments: str = Field(description=f"1 to {FEEDBACK_MAX} characters, spaces at the ends removed")
+
+    @field_validator("comments")
+    @classmethod
+    def check_comments(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Please enter your comments")
+        if len(value) > FEEDBACK_MAX:
+            raise ValueError("Comments must be 1,000 characters or less")
+        return value
+
+
+class FeedbackSender(BaseModel):
+    id: int
+    name: str
+    email: str
+
+
+class FeedbackEntry(BaseModel):
+    id: int
+    category: FeedbackCategory
+    rating: int
+    comments: str
+    status: FeedbackStatus
+    created_at: datetime
+    sender: FeedbackSender | None = Field(None, description="null if the user was deleted")
+    workspace: str | None = Field(None, description="Company name, null if the workspace was deleted")
