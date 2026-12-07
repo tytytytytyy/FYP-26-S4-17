@@ -115,7 +115,7 @@ Owners and dates match the Taiga Sprint 4 stories (both scripts).
 | POST `/api/auth/login` | Returns `{access_token, role}`. Locks for 15 min after 5 failed tries | UC-SU-01 | Tai |
 | POST `/api/auth/logout` | Log out | UC-SU-02 | Tai |
 | POST `/api/auth/forgot-password`, `/api/auth/reset-password` | Reset password (all roles) | SU/AD/ML-03 | Tai |
-| GET, PATCH `/api/me` | View/update own profile: `{id, name, email, role, workspace: {plan, trial_ends_at}}` | SU/AD/ML-04, 05 | Tai |
+| GET, PATCH `/api/me` | View/update own profile: `{id, name, email, role, created_at, workspace: {plan, trial_ends_at}}` | SU/AD/ML-04, 05 | Tai |
 | POST `/api/me/password` | Change password `{current_password, new_password}` | SU/AD/ML-06 | Tai |
 | POST `/api/sensors` | Connect sensor `{name}`. Returns `{id, name, sensor_key}`; key shown once only. Trial limit 1 sensor (`403`) | UC-SU-07 | Leika |
 | GET `/api/sensors` | List sensors, offline first (one page, no paging needed): items are `{id, name, status, last_seen, flows_last_hour, interface, version, created_at}` | UC-SU-27 | Leika |
