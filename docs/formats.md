@@ -152,7 +152,7 @@ Owners and dates match the Taiga Sprint 4 stories (both scripts).
 | GET `/api/model/versions`; GET `/api/model/versions/{id}` | MLflow versions and their metrics | UC-ML-16, 17 | Khalis |
 | GET `/api/dispositions` | Review shared dispositions | UC-ML-13 | Khalis |
 | GET `/api/admin/audit-log` | `?user=&action=&from=&to=` | UC-AD-14, 15 | Jerome |
-| POST `/api/feedback`; GET `/api/admin/feedback` | Give feedback, admin reviews it | UC-SU-22, UC-AD-18 | Jerome |
+| POST `/api/feedback`; GET `/api/admin/feedback`; POST `/api/admin/feedback/{id}/review` | Give feedback, admin reviews it (section 9) | UC-SU-22, UC-AD-18 | Jerome |
 
 ### Later sprints (not in Sprint 4)
 
@@ -239,3 +239,42 @@ Errors: `409 {"detail": "A model retraining run is already in progress"}`,
 - If training fails, `status` is `failed`, `outcome` is `null` and `error` has a short message.
 - Only one run can run at a time. Unknown run id: `404 {"detail": "No such retraining run"}`.
 - Runs are kept in memory, so a server restart forgets them.
+
+## 9. Feedback (dashboard to backend)
+
+`POST /api/feedback`: a customer sends feedback (UC-SU-22). Any customer role can send it; Vigil staff (`admin`, `ml_engineer`) get `403`.
+
+```json
+{ "category": "Bug report", "rating": 4, "comments": "The alerts chart froze once." }
+```
+
+- `category` is `Bug report`, `Feature request` or `General`. `rating` is 1 to 5.
+- `comments` is required and at most 1,000 characters after spaces at the ends are removed.
+  Too long: `422` with the message `Comments must be 1,000 characters or less`.
+- The reply is `201` with the saved entry (shape below).
+
+`GET /api/admin/feedback?category=&rating=&status=&page=1&page_size=50`: admins only (`403` for anyone else). Feedback from every workspace,
+newest first, 50 a page by default (UC-AD-18). Every filter is optional. `status` is `New` or `Reviewed`.
+
+```json
+{
+  "items": [
+    {
+      "id": 12,
+      "category": "Bug report",
+      "rating": 4,
+      "comments": "The alerts chart froze once.",
+      "status": "New",
+      "created_at": "2026-12-07T15:02:11Z",
+      "sender": { "id": 7, "name": "Jerome Tan", "email": "jerome.tan@acme.com.sg" },
+      "workspace": "Acme Pte Ltd"
+    }
+  ],
+  "total": 1
+}
+```
+
+`sender` is `null` if the user was deleted, and `workspace` is `null` if the workspace was deleted.
+
+`POST /api/admin/feedback/{id}/review`: an admin marks one entry as `Reviewed` (wireframe S-05). Returns the entry. Doing it twice changes nothing.
+Unknown id: `404 {"detail": "Feedback not found"}`.

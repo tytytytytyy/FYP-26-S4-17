@@ -8,6 +8,7 @@ from app.hub import hub
 from app.routers.alerts import router as alerts_router
 from app.routers.auth import router as auth_router
 from app.routers.dashboard import router as dashboard_router
+from app.routers.feedback import router as feedback_router
 from app.routers.ingest import router as ingest_router
 from app.routers.me import router as me_router
 from app.routers.model import router as model_router
@@ -33,6 +34,7 @@ app.include_router(sensors_router)
 # Before alerts_router, so /api/alerts/export.csv is not read as /api/alerts/{alert_id}.
 app.include_router(dashboard_router)
 app.include_router(alerts_router)
+app.include_router(feedback_router)
 
 
 @app.get("/health")
