@@ -12,7 +12,9 @@ from app.routers.feedback import router as feedback_router
 from app.routers.ingest import router as ingest_router
 from app.routers.me import router as me_router
 from app.routers.model import router as model_router
+from app.routers.rules import router as rules_router
 from app.routers.sensors import router as sensors_router
+from app.routers.thresholds import router as thresholds_router
 from app.security import user_from_token
 
 WS_UNAUTHORIZED = 4401
@@ -31,6 +33,8 @@ app.include_router(me_router)
 app.include_router(model_router)
 app.include_router(ingest_router)
 app.include_router(sensors_router)
+app.include_router(rules_router)
+app.include_router(thresholds_router)
 # Before alerts_router, so /api/alerts/export.csv is not read as /api/alerts/{alert_id}.
 app.include_router(dashboard_router)
 app.include_router(alerts_router)
