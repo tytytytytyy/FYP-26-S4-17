@@ -357,6 +357,9 @@ class Me(BaseModel):
 
 
 class MeUpdate(BaseModel):
+    # Trims spaces first, so a name of only spaces fails min_length instead of saving as blank.
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     name: str | None = Field(None, min_length=1, max_length=100)
 
     @model_validator(mode="after")
