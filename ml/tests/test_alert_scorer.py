@@ -2,6 +2,8 @@ import joblib
 import numpy as np
 import pandas as pd
 import pytest
+from sklearn.ensemble import IsolationForest, RandomForestClassifier
+
 from ids_ml import (
     COLUMN_SPECS,
     FEATURE_COLUMNS,
@@ -11,7 +13,6 @@ from ids_ml import (
     SeverityRules,
 )
 from ids_ml.alert_scorer import CLASSIFIER_FILE, DETECTOR_FILE
-from sklearn.ensemble import IsolationForest, RandomForestClassifier
 
 COLUMNS = list(FEATURE_COLUMNS)
 
