@@ -147,16 +147,19 @@ Owners and dates match the Taiga Sprint 4 stories (both scripts).
 
 | Method and path | What it does | Use case | Owner |
 | --- | --- | --- | --- |
-| POST `/api/admin/staff`; GET `/api/admin/users?q=`; GET `/api/admin/users/{id}` | Create staff, search and view users | UC-AD-07 to 09 | Tai |
-| PATCH `/api/admin/users/{id}/role`; POST `.../suspend`, `.../unsuspend`; DELETE `/api/admin/users/{id}` | Change role, suspend, unsuspend, delete | UC-AD-10 to 13 | Tai |
+| GET `/api/admin/users?q=&role=&status=` | Search accounts by ID, name or email. `role`: `customer`, `ml_engineer` or `admin`; `status`: `active`, `unverified` or `suspended`. Items are `{id, name, email, role, company, plan, status, email_verified, created_at}` (`company` and `plan` are null for staff). Admin only | UC-AD-08 | Tai |
+| GET `/api/admin/users/{id}` | One account, same shape | UC-AD-09 | Tai |
+| POST `/api/admin/staff` | `{name, email, role, admin_password}`, role `ml_engineer` or `admin`. Emails a 24-hour link to set the password (the Reset Password page). Used email: `409`. A wrong `admin_password` on this or the calls below is `400`, not `401` | UC-AD-07 | Tai |
+| PATCH `/api/admin/users/{id}/role` | `{role, admin_password}`. Staff only, not your own account, not a suspended one. Ends the user's sessions | UC-AD-10 | Tai |
+| POST `/api/admin/users/{id}/suspend`, `.../unsuspend` | `{reason, admin_password}`. Suspend ends sessions, blocks login and unassigns their open alerts; not your own account | UC-AD-11, 12 | Tai |
 | GET `/api/model/versions`; GET `/api/model/versions/{id}` | MLflow versions and their metrics | UC-ML-16, 17 | Khalis |
 | GET `/api/dispositions` | Review shared dispositions | UC-ML-13 | Khalis |
-| GET `/api/admin/audit-log` | `?user=&action=&from=&to=` | UC-AD-14, 15 | Jerome |
+| GET `/api/admin/audit-log` | `?user=&action=&from=&to=` | UC-AD-14, 15 | Tai (page: Jerome) |
 | POST `/api/feedback`; GET `/api/admin/feedback` | Give feedback, admin reviews it | UC-SU-22, UC-AD-18 | Jerome |
 
 ### Later sprints (not in Sprint 4)
 
-Assign to a team member (`POST /api/alerts/{id}/assign` with `{"user_id": 3}`, UC-SU-32), team invites, plans and billing,
+Assign to a team member (`POST /api/alerts/{id}/assign` with `{"user_id": 3}`, UC-SU-32), team invites, plans and billing, delete user account (UC-AD-13),
 detection rules, reports, email notifications, attack category mappings, global thresholds, scheduled retraining, rollback.
 
 ## 7. Model performance (backend to dashboard)

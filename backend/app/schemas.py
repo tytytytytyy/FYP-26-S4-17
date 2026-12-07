@@ -416,3 +416,54 @@ class RetrainRunStatus(BaseModel):
     finished_at: datetime | None = None
     outcome: RetrainOutcome | None = Field(None, description="Set when status is finished")
     error: str | None = Field(None, description="Set when status is failed")
+
+
+# ---------- Admin: user management (UC-AD-07 to 12) ----------
+
+
+class StaffRole(str, Enum):
+    """The two Vigil staff roles. Customer roles come from the workspace, not from an Admin."""
+
+    ml_engineer = "ml_engineer"
+    admin = "admin"
+
+
+class AccountStatus(str, Enum):
+    active = "active"
+    unverified = "unverified"
+    suspended = "suspended"
+
+
+class AdminUser(BaseModel):
+    """One account as the Admin portal shows it. company and plan are None for staff."""
+
+    id: int
+    name: str
+    email: str
+    role: Role
+    company: str | None = None
+    plan: Literal["trial", "subscribed", "read_only"] | None = None
+    status: AccountStatus
+    email_verified: bool
+    created_at: datetime | None = None
+
+
+class StaffCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=100)
+    email: EmailStr
+    role: StaffRole
+    admin_password: str = Field(min_length=1, max_length=128)
+
+
+class RoleChange(BaseModel):
+    role: StaffRole
+    admin_password: str = Field(min_length=1, max_length=128)
+
+
+class SuspendRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    reason: str = Field(min_length=1, max_length=1000)
+    admin_password: str = Field(min_length=1, max_length=128)
