@@ -49,7 +49,7 @@ export const ML_NAV = [
   {
     heading: 'ML Engineer',
     items: [
-      { path: '/ml/models', label: 'Models and Retraining', owner: 'Khalis' },
+      { path: '/ml/models', label: 'Models and Retraining', owner: 'Leika' },
       { path: '/ml/versions', label: 'Model Versions', owner: 'Khalis' },
       { path: '/ml/dispositions', label: 'Shared Dispositions', owner: 'Khalis' },
       { path: '/ml/categories', label: 'Attack Categories', owner: 'Later sprint' },

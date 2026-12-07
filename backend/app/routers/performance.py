@@ -41,7 +41,8 @@ DEFAULT_DAYS = 30
 MAX_DAYS = 366
 WEEK = 7
 ANOMALY_CATEGORY = "Unknown (anomaly)"
-MODEL_DETECTIONS = [d.value for d in DetectionType]
+# Alerts the model raised; Detection Rules alerts ("Custom rule") are left out.
+MODEL_DETECTIONS = [d.value for d in DetectionType if d is not DetectionType.custom_rule]
 NOT_A_THREAT = [Disposition.false_positive.value, Disposition.benign_positive.value]
 # Model versions that were live at some point (ml/ids_ml/versions.py).
 WENT_LIVE = {"Active", "Superseded", "Rolled back"}

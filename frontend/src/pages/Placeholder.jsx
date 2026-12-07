@@ -3,7 +3,6 @@ import PageHeader from '../components/PageHeader.jsx'
 import { ALL_PAGES } from '../nav.js'
 
 const EXTRA = {
-  '/feedback': { label: 'Send Feedback', owner: 'Jerome' },
   '/profile': { label: 'Profile', owner: 'Tai' },
 }
 
