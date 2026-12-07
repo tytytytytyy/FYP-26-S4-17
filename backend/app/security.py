@@ -70,3 +70,17 @@ def require_role(*roles: Role) -> Callable[..., User]:
         return user
 
     return checker
+
+
+def user_from_token(db: Session, token: str | None) -> User | None:
+    """The user a login token belongs to, or None. Used by the WebSocket, which cannot send headers."""
+    if not token:
+        return None
+    try:
+        payload = jwt.decode(token, settings.jwt_secret, algorithms=[ALGORITHM])
+        user = db.get(User, int(payload["sub"]))
+    except (jwt.PyJWTError, KeyError, ValueError):
+        return None
+    if user is None or payload.get("tv") != user.token_version or user.is_suspended:
+        return None
+    return user
