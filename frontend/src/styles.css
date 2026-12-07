@@ -191,3 +191,43 @@ h1, h2, h3 { margin: 0; line-height: 1.25; color: var(--text); }
   .sidebar { position: static; height: auto; }
   .row-2 { grid-template-columns: 1fr; }
 }
+
+/* ---------- Sensors (O-01 connect, O-02 list, O-03 details, E-10, E-11) ---------- */
+
+.btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn-danger:hover { background: #991b1b; border-color: #991b1b; color: #fff; }
+.btn-danger-outline { color: var(--danger); border-color: #f5c2c2; }
+.btn-danger-outline:hover { background: var(--danger-bg); color: var(--danger); }
+.status-pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.status-online { background: var(--success-bg); color: var(--success); }
+.status-offline { background: var(--danger-bg); color: var(--danger); }
+
+.sensors-card { padding: 14px 16px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 12px; }
+.sensors-card h3 { font-size: 15px; }
+.sensors-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.sensors-bar a { color: inherit; }
+.sensors-row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.sensors-row .field { min-width: 280px; }
+.sensors-grow { flex: 1; }
+
+.sensors-table { width: 100%; border-collapse: collapse; }
+.sensors-table th, .sensors-table td { text-align: left; padding: 9px 6px; border-bottom: 1px solid var(--border); }
+.sensors-table th { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.sensors-table tbody tr { cursor: pointer; }
+.sensors-table tbody tr:hover { background: #f3f6fb; }
+.sensors-table td a { color: var(--text); text-decoration: none; font-weight: 600; }
+
+.crumbs { font-size: 13px; margin-bottom: 4px; color: var(--muted); }
+.sensors-details { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; margin: 0; }
+.sensors-details dt { font-size: 12px; color: var(--muted); }
+.sensors-details dd { margin: 0; }
+
+.sensor-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; }
+.sensor-steps li { display: flex; gap: 12px; align-items: flex-start; }
+.sensor-steps li.step-off { opacity: 0.5; }
+.step-num { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; margin-top: 2px; }
+.step-title { font-size: 12px; font-weight: 600; color: var(--text-2); margin: 3px 0 6px; }
+.code-dark { margin: 0; background: #111827; color: #f9fafb; padding: 8px 12px; border-radius: 6px; font-size: 13px; overflow-x: auto; }
+.waiting { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
+.spinner { width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
