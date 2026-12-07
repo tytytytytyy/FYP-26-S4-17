@@ -311,3 +311,36 @@ h1, h2, h3 { margin: 0; line-height: 1.25; color: var(--text); }
   .dash-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dash-row-top, .dash-row-bottom { grid-template-columns: 1fr; }
 }
+
+/* ---------- Admin portal (S-01 users, S-02 user details, S-03 create staff, S-04 audit log) ---------- */
+
+.field select {
+  width: 100%; min-width: 0; min-height: 40px; padding: 8px 12px;
+  font: inherit; color: var(--text);
+  background: var(--surface); border: 1px solid var(--input-border); border-radius: var(--radius);
+}
+.field select:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+.field input:disabled, .field select:disabled { background: #f3f4f6; color: var(--muted); }
+.dialog-wide { max-width: 420px; }
+.confirm-form { display: flex; flex-direction: column; gap: 12px; }
+.confirm-form p { margin: 0; }
+.page-banner { margin-bottom: 14px; }
+.page-banner strong { display: inline; margin-right: 4px; }
+.filter { min-width: 0 !important; width: 200px; }
+.filter-wide { min-width: 0 !important; width: 190px; }
+.filter-date { min-width: 0 !important; width: 150px; }
+.pager { display: inline-flex; align-items: center; gap: 8px; }
+.admin-table td { vertical-align: top; font-size: 13px; }
+.audit-table tbody tr { cursor: default; }
+.audit-table tbody tr:hover { background: transparent; }
+.audit-detail { max-width: 320px; overflow-wrap: anywhere; }
+.acct-active { background: var(--success-bg); color: var(--success); }
+.acct-unverified { background: #eceef1; color: var(--muted); }
+.acct-suspended { background: var(--danger-bg); color: var(--danger); }
+.admin-detail { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: start; }
+.admin-detail .btn { width: 100%; }
+.staff-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+
+@media (max-width: 800px) {
+  .admin-detail, .staff-grid { grid-template-columns: 1fr; }
+}

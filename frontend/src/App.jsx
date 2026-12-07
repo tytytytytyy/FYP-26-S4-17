@@ -3,7 +3,11 @@ import { getRole, isLoggedIn } from './auth.js'
 import AppLayout from './components/AppLayout.jsx'
 import RequireAuth, { GuestOnly } from './components/RequireAuth.jsx'
 import { ALL_PAGES, canOpen, homeFor } from './nav.js'
+import AdminUserDetail from './pages/AdminUserDetail.jsx'
+import AdminUsers from './pages/AdminUsers.jsx'
+import AuditLog from './pages/AuditLog.jsx'
 import CheckEmail from './pages/CheckEmail.jsx'
+import CreateStaff from './pages/CreateStaff.jsx'
 import ConnectSensorPage from './pages/ConnectSensorPage.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import Locked from './pages/Locked.jsx'
@@ -19,10 +23,15 @@ import VerifyEmail from './pages/VerifyEmail.jsx'
 const PAGES = {
   '/dashboard': <Dashboard />,
   '/sensors': <SensorsPage />,
+  '/admin/users': <AdminUsers />,
+  '/admin/staff/new': <CreateStaff />,
+  '/admin/audit-log': <AuditLog />,
 }
 
 // Connect Sensor and Sensor Details are not in the sidebar, so they use the Sensors entry for its role check.
 const SENSORS = ALL_PAGES.find((p) => p.path === '/sensors')
+// Same for one user's details page in the admin portal.
+const USERS = ALL_PAGES.find((p) => p.path === '/admin/users')
 
 // Shows the page if the user's role may open it, otherwise the locked message (E-05).
 function Gate({ item, page }) {
@@ -52,6 +61,7 @@ export default function App() {
         ))}
         <Route path="/sensors/connect" element={<Gate item={SENSORS} page={<ConnectSensorPage />} />} />
         <Route path="/sensors/:id" element={<Gate item={SENSORS} page={<SensorDetailsPage />} />} />
+        <Route path="/admin/users/:id" element={<Gate item={USERS} page={<AdminUserDetail />} />} />
         <Route path="/feedback" element={<Placeholder />} />
         <Route path="/profile" element={<Placeholder />} />
       </Route>
