@@ -1,5 +1,5 @@
 {
-  "trained_at": "2026-12-05T06:45:27+00:00",
+  "trained_at": "2026-12-07T12:12:40+00:00",
   "versions": {
     "scikit-learn": "1.5.2",
     "pandas": "2.2.3",
@@ -27,7 +27,8 @@
       "Infiltration": 36,
       "Web Attack - Sql Injection": 21,
       "Heartbleed": 11
-    }
+    },
+    "extra_training_flows": "sensor-built flows from replaying the CIC-IDS2017 Friday captures, labelled by attacker IP and time window"
   },
   "split": {
     "test_size": 0.2,
@@ -55,45 +56,51 @@
       "DoS slowloris": 4299,
       "DoS Slowhttptest": 4182,
       "SSH-Patator": 2575,
-      "PortScan": 1566,
+      "PortScan": 3116,
       "Web Attack - Brute Force": 1176,
-      "Bot": 1153,
+      "Bot": 1252,
       "Web Attack - XSS": 522,
       "Infiltration": 29,
       "Web Attack - Sql Injection": 17,
       "Heartbleed": 9
     },
-    "detector_rows": 200000
+    "detector_rows": 200000,
+    "live_train_rows": {
+      "BENIGN": 45347,
+      "DDoS": 21310,
+      "PortScan": 1550,
+      "Bot": 99
+    }
   },
   "metrics": {
     "threshold": 0.5,
     "rows": 439957,
-    "true_positives": 67001,
-    "false_positives": 2063,
-    "true_negatives": 370596,
-    "false_negatives": 297,
-    "precision": 0.970129155565852,
-    "recall": 0.9955867930696306,
-    "f1": 0.9826931256508412,
-    "false_positive_rate": 0.0055358920621801705,
+    "true_positives": 67002,
+    "false_positives": 1963,
+    "true_negatives": 370696,
+    "false_negatives": 296,
+    "precision": 0.971536286522149,
+    "recall": 0.9956016523522244,
+    "f1": 0.9834217652627639,
+    "false_positive_rate": 0.005267550226883022,
     "benign_alerts": {
-      "Known attack": 317,
-      "Anomaly": 1746
+      "Known attack": 333,
+      "Anomaly": 1630
     },
     "per_category": {
       "Bot": {
         "support": 288,
-        "caught": 237,
-        "recall": 0.8229166666666666,
-        "correct_category": 237,
-        "category_recall": 0.8229166666666666
+        "caught": 240,
+        "recall": 0.8333333333333334,
+        "correct_category": 240,
+        "category_recall": 0.8333333333333334
       },
       "DDoS": {
         "support": 25603,
-        "caught": 25587,
-        "recall": 0.9993750732336054,
-        "correct_category": 25586,
-        "category_recall": 0.9993360153107058
+        "caught": 25580,
+        "recall": 0.9991016677733078,
+        "correct_category": 25580,
+        "category_recall": 0.9991016677733078
       },
       "DoS GoldenEye": {
         "support": 2056,
@@ -104,17 +111,17 @@
       },
       "DoS Hulk": {
         "support": 34570,
-        "caught": 34435,
-        "recall": 0.9960948799537171,
-        "correct_category": 34432,
-        "category_recall": 0.9960080995082441
+        "caught": 34446,
+        "recall": 0.9964130749204513,
+        "correct_category": 34443,
+        "category_recall": 0.9963262944749783
       },
       "DoS Slowhttptest": {
         "support": 1046,
         "caught": 1037,
         "recall": 0.9913957934990439,
-        "correct_category": 1033,
-        "category_recall": 0.9875717017208413
+        "correct_category": 1032,
+        "category_recall": 0.9866156787762906
       },
       "DoS slowloris": {
         "support": 1075,
@@ -139,29 +146,29 @@
       },
       "Infiltration": {
         "support": 7,
-        "caught": 6,
-        "recall": 0.8571428571428571,
-        "correct_category": 6,
-        "category_recall": 0.8571428571428571
+        "caught": 7,
+        "recall": 1.0,
+        "correct_category": 7,
+        "category_recall": 1.0
       },
       "PortScan": {
         "support": 392,
-        "caught": 386,
-        "recall": 0.9846938775510204,
-        "correct_category": 378,
-        "category_recall": 0.9642857142857143
+        "caught": 387,
+        "recall": 0.9872448979591837,
+        "correct_category": 379,
+        "category_recall": 0.9668367346938775
       },
       "SSH-Patator": {
         "support": 644,
-        "caught": 628,
-        "recall": 0.9751552795031055,
+        "caught": 629,
+        "recall": 0.9767080745341615,
         "correct_category": 628,
         "category_recall": 0.9751552795031055
       },
       "Web Attack - Brute Force": {
         "support": 294,
-        "caught": 268,
-        "recall": 0.9115646258503401,
+        "caught": 264,
+        "recall": 0.8979591836734694,
         "correct_category": 232,
         "category_recall": 0.7891156462585034
       },
@@ -174,11 +181,48 @@
       },
       "Web Attack - XSS": {
         "support": 130,
-        "caught": 116,
-        "recall": 0.8923076923076924,
-        "correct_category": 31,
-        "category_recall": 0.23846153846153847
+        "caught": 111,
+        "recall": 0.8538461538461538,
+        "correct_category": 29,
+        "category_recall": 0.2230769230769231
       }
     }
+  },
+  "live_replay": {
+    "unseen_windows": {
+      "PortScan": {
+        "flows": 2979,
+        "flagged": 1646,
+        "distinct_flows": 545,
+        "distinct_flagged": 515
+      },
+      "Bot": {
+        "flows": 237,
+        "flagged": 223,
+        "distinct_flows": 237,
+        "distinct_flagged": 223
+      },
+      "BENIGN": {
+        "flows": 22452,
+        "flagged": 219,
+        "false_positive_rate": 0.009754142169962586
+      }
+    },
+    "same_replay_test_blocks": {
+      "precision": 0.9817,
+      "recall": 0.9991,
+      "f1": 0.9903,
+      "false_positive_rate": 0.0094
+    },
+    "baseline_on_training_windows": {
+      "PortScan": "5 of 25,965 flagged",
+      "Bot": "7 of 123 flagged"
+    },
+    "caveats": [
+      "Same dataset family and same attacker IPs, so this is not independent proof.",
+      "No unseen DDoS window.",
+      "Bot has only about 237 flows.",
+      "Labels come from attacker IPs and time windows, not the original CIC label files."
+    ]
   }
 }
