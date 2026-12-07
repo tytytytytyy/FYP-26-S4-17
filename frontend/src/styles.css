@@ -311,3 +311,23 @@ h1, h2, h3 { margin: 0; line-height: 1.25; color: var(--text); }
   .dash-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dash-row-top, .dash-row-bottom { grid-template-columns: 1fr; }
 }
+
+/* ---------- Models and Retraining (M-01) ---------- */
+
+.retrain-gap { margin-bottom: 12px; }
+.retrain-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 8px; }
+.retrain-tile { border-radius: var(--radius); padding: 8px 14px; display: flex; flex-direction: column; color: var(--text-2); }
+.retrain-tile strong { font-size: 24px; font-weight: 700; color: var(--text); }
+.retrain-tp { background: #fdecec; }
+.retrain-bp { background: #eaf1fe; }
+.retrain-fp { background: #eceef1; }
+.retrain-confirm { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; }
+.retrain-actions { display: flex; gap: 8px; flex: none; }
+.retrain-scores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 8px; }
+.retrain-scores strong { font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace; font-size: 18px; }
+.retrain-changes { margin: 4px 0; }
+.retrain-chip-held { background: var(--warning-bg); color: var(--warning); }
+
+@media (max-width: 1100px) {
+  .retrain-tiles, .retrain-scores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

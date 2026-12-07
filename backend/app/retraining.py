@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.db import get_db
-from app.schemas import Disposition, MetricChange, RetrainOutcome, RetrainRunStatus
+from app.schemas import Disposition, MetricChange, ModelScores, RetrainOutcome, RetrainRunStatus
 
 logger = logging.getLogger(__name__)
 
@@ -104,14 +104,20 @@ class RetrainRunner:
         with self._lock:
             return self._running is not None
 
-    def begin(self) -> RetrainRunStatus:
-        """Registers a new run, or raises RunInProgressError if one is running."""
+    def begin(self, before: ModelScores | None = None) -> RetrainRunStatus:
+        """Registers a new run, or raises RunInProgressError if one is running.
+
+        `before` is the active model's scores, so the result can be shown against them.
+        """
         with self._lock:
             # Checked again here, under the lock, in case two requests arrived together.
             if self._running is not None:
                 raise RunInProgressError
             run = RetrainRunStatus(
-                run_id=uuid.uuid4().hex, status="running", started_at=datetime.now(UTC)
+                run_id=uuid.uuid4().hex,
+                status="running",
+                started_at=datetime.now(UTC),
+                before=before,
             )
             self._runs[run.run_id] = run
             self._running = run.run_id
@@ -129,6 +135,11 @@ class RetrainRunner:
             # error text can contain server paths.
             logger.exception("Model retraining run %s failed", run_id)
             self._finish(run_id, error="Training failed. Check the server log and try again.")
+
+    def latest(self) -> RetrainRunStatus | None:
+        """The most recent run, so the page can show it again after a reload."""
+        with self._lock:
+            return next(reversed(self._runs.values()), None)
 
     def status(self, run_id: str) -> RetrainRunStatus:
         """The run's current state. Raises KeyError for an unknown id."""

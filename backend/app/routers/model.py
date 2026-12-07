@@ -1,11 +1,18 @@
 """Model endpoints (Khalis): scores of the active model, and retraining it (UC-SU-45, UC-ML-14)."""
 
+from collections import Counter
 from collections.abc import Callable, Sequence
+from datetime import date
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, status
 
 from app.config import settings
-from app.model_info import ModelNotAvailableError, model_is_trained, read_model_performance
+from app.model_info import (
+    ModelNotAvailableError,
+    model_is_trained,
+    read_active_scores,
+    read_model_performance,
+)
 from app.retraining import (
     AnalystFlow,
     LabelSource,
@@ -15,7 +22,14 @@ from app.retraining import (
     get_retrain_job,
     get_runner,
 )
-from app.schemas import ModelPerformance, RetrainRequest, RetrainRunStatus, Role
+from app.schemas import (
+    Disposition,
+    ModelPerformance,
+    RetrainPreview,
+    RetrainRequest,
+    RetrainRunStatus,
+    Role,
+)
 from app.security import get_current_user, require_role
 
 router = APIRouter(prefix="/api/model", tags=["model"])
@@ -59,13 +73,47 @@ def start_retraining(
     if not flows:
         raise HTTPException(status.HTTP_409_CONFLICT, NO_LABELS)
     try:
-        run = runner.begin()
+        run = runner.begin(before=read_active_scores(settings.ml_models_dir))
     except RunInProgressError:
         raise HTTPException(status.HTTP_409_CONFLICT, IN_PROGRESS) from None
 
     models_dir, data_dir = settings.ml_models_dir, settings.ml_data_dir
     background.add_task(runner.execute, run.run_id, lambda: job(models_dir, data_dir, flows))
     return run
+
+
+@router.get("/retrain/preview", dependencies=[Depends(require_role(Role.ml_engineer))])
+def retraining_preview(
+    date_from: date | None = None,
+    date_to: date | None = None,
+    runner: RetrainRunner = Depends(get_runner),
+    labels: LabelSource = Depends(get_label_source),
+) -> RetrainPreview:
+    """How many labels a run with this scope would use, before it is confirmed (UC-ML-14 step 6).
+
+    The count is the same list POST /api/model/retrain trains on, so a workspace that withdrew
+    its consent (4a) is already left out.
+    """
+    try:
+        scope = RetrainRequest(date_from=date_from, date_to=date_to)
+    except ValueError as error:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "date_from must not be after date_to"
+        ) from error
+    flows = labels.accepted_flows(scope.date_from, scope.date_to)
+    counts = Counter(flow.disposition for flow in flows)
+    return RetrainPreview(
+        labels=len(flows),
+        labels_by_disposition={d.value: counts.get(d.value, 0) for d in Disposition},
+        running=runner.is_running(),
+    )
+
+
+# Declared before /retrain/{run_id}, so "latest" is not read as a run id.
+@router.get("/retrain/latest", dependencies=[Depends(require_role(Role.ml_engineer))])
+def latest_retraining(runner: RetrainRunner = Depends(get_runner)) -> RetrainRunStatus | None:
+    """The most recent run since the server started, or null if there has been none."""
+    return runner.latest()
 
 
 @router.get("/retrain/{run_id}", dependencies=[Depends(require_role(Role.ml_engineer))])
