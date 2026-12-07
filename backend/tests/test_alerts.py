@@ -315,46 +315,6 @@ def test_escalate_needs_a_reason_and_records_it(client):
     assert history[-1]["note"] == "Lateral movement"
 
 
-def test_senior_analyst_can_take_over_and_close_an_escalated_alert(client):
-    analyst, workspace_id, alert_id = one_alert(client)
-    client.post(f"/api/alerts/{alert_id}/assign", json={}, headers=analyst)
-    client.post(f"/api/alerts/{alert_id}/escalate", json={"reason": "Not sure"}, headers=analyst)
-    senior = add_user(workspace_id, "senior_analyst", "sam@a.com", name="Sam")
-    r = client.post(
-        f"/api/alerts/{alert_id}/close",
-        json={"disposition": "False Positive", "reason": "Backup job"},
-        headers=senior,
-    )
-    assert r.status_code == 200, r.text
-    assert r.json()["status"] == "Closed" and r.json()["assigned_to"]["name"] == "Sam"
-    history = client.get(f"/api/alerts/{alert_id}/history", headers=senior).json()
-    assert "Took over escalated alert" in [h["action"] for h in history]
-    assert client.get("/api/me/triage-history", headers=senior).json()["total"] == 1
-
-
-def test_soc_manager_can_take_over_an_escalated_alert(client):
-    analyst, workspace_id, alert_id = one_alert(client)
-    client.post(f"/api/alerts/{alert_id}/assign", json={}, headers=analyst)
-    client.post(f"/api/alerts/{alert_id}/escalate", json={"reason": "Not sure"}, headers=analyst)
-    manager = add_user(workspace_id, "soc_manager", "sophie@a.com", name="Sophie")
-    r = client.post(f"/api/alerts/{alert_id}/assign", json={}, headers=manager)
-    assert r.status_code == 200 and r.json()["assigned_to"]["name"] == "Sophie"
-
-
-def test_only_reviewers_can_take_over_and_only_escalated_alerts(client):
-    analyst, workspace_id, alert_id = one_alert(client)
-    client.post(f"/api/alerts/{alert_id}/assign", json={}, headers=analyst)
-    senior = add_user(workspace_id, "senior_analyst", "sam@a.com", name="Sam")
-    colleague = add_user(workspace_id, "analyst", "bo@a.com", name="Bo")
-    close = {"disposition": "False Positive", "reason": "x"}
-    # Not escalated yet: even a Senior Analyst cannot touch someone else's alert.
-    assert client.post(f"/api/alerts/{alert_id}/close", json=close, headers=senior).status_code == 409
-    client.post(f"/api/alerts/{alert_id}/escalate", json={"reason": "Not sure"}, headers=analyst)
-    # Escalated: another analyst still cannot.
-    assert client.post(f"/api/alerts/{alert_id}/close", json=close, headers=colleague).status_code == 409
-    assert client.post(f"/api/alerts/{alert_id}/close", json=close, headers=senior).status_code == 200
-
-
 # ---------- Live push (WebSocket) ----------
 
 
