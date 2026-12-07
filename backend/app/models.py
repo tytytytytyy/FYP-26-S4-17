@@ -121,6 +121,8 @@ class Alert(Base):
 
     flow: Mapped[FlowRecord] = relationship()
     assigned_to: Mapped[User | None] = relationship(foreign_keys=[assigned_to_id])
+    # Set when a custom detection rule raised the alert (no new column: the link is its own table).
+    rule_link: Mapped["RuleAlert | None"] = relationship(viewonly=True, uselist=False)
 
 
 class AlertEvent(Base):
@@ -137,3 +139,71 @@ class AlertEvent(Base):
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     user: Mapped[User | None] = relationship()
+
+
+class DetectionRule(Base):
+    """A workspace's own rule: flows that match its conditions raise an alert (UC-SU-40 to 43)."""
+
+    __tablename__ = "detection_rules"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    description: Mapped[str | None] = mapped_column(String(500))
+    # [{"field": "dst_port", "operator": "equals", "value": "22", "value_to": null}, ...]
+    conditions: Mapped[list] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
+    # "all" joins the conditions with AND, "any" with OR.
+    match: Mapped[str] = mapped_column(String(3), default="all")
+    severity: Mapped[str] = mapped_column(String(10))
+    attack_category: Mapped[str] = mapped_column(String(100))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RuleAlert(Base):
+    """Links an alert to the rule that raised it, so each rule can show how often it fired."""
+
+    __tablename__ = "rule_alerts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    alert_id: Mapped[int] = mapped_column(
+        ForeignKey("alerts.id", ondelete="CASCADE"), unique=True
+    )
+    # Set to None when the rule is deleted; the alert stays in the queue (UC-SU-43 post-condition 2).
+    rule_id: Mapped[int | None] = mapped_column(
+        ForeignKey("detection_rules.id", ondelete="SET NULL"), index=True
+    )
+    # Copied so the alert still names its rule after the rule is renamed or deleted.
+    rule_name: Mapped[str] = mapped_column(String(100))
+
+
+class ThresholdRange(Base):
+    """Global confidence range and default set by the ML Engineer (UC-ML-12). One row only.
+
+    Until the ML Engineer saves a range, the defaults in app/thresholds.py are used.
+    """
+
+    __tablename__ = "threshold_range"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    min_confidence: Mapped[float] = mapped_column(Float)
+    max_confidence: Mapped[float] = mapped_column(Float)
+    default_confidence: Mapped[float] = mapped_column(Float)
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AuditEntry(Base):
+    """One line of the audit log: who changed what (UC-SU-40 to 44, read by UC-AD-14)."""
+
+    __tablename__ = "audit_log"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # None for staff actions that belong to no workspace.
+    workspace_id: Mapped[int | None] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    action: Mapped[str] = mapped_column(String(100), index=True)
+    detail: Mapped[str | None] = mapped_column(String(1000))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)

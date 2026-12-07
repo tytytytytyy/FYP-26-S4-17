@@ -69,18 +69,20 @@ A sensor with no heartbeat or flow batch for 3 minutes shows as **Offline**.
   "disposition_reason": null,
   "closed_at": null,
   "sensors": ["Office gateway"],
+  "rule_name": null,
   "flow": { "...": "the flow from section 1" }
 }
 ```
 
 - `severity`: Low, Medium, High, Critical
-- `detection_type`: "Known attack" (Random Forest) or "Anomaly" (Isolation Forest; `attack_category` and `mitre` are null)
+- `detection_type`: "Known attack" (Random Forest), "Anomaly" (Isolation Forest; `attack_category` and `mitre` are null) or "Custom rule" (a workspace detection rule matched; confidence is 1.0 and the rule sets severity and category)
 - `mitre`: from a lookup table per attack category
 - `explanation`: SHAP top features, highest impact first. May be null until SHAP is built; the frontend must handle null.
 - `status`: New, In Progress, On Hold, Escalated, Closed (exactly as in the PRD)
 - `assigned_to`: null, or `{"id": 3, "name": "Leika"}`
 - `disposition`: True Positive, Benign Positive, False Positive. Set only when closing, and `disposition_reason` is then required.
 - `sensors`: names of every sensor that saw this flow (the PRD merges duplicates from two sensors into one alert)
+- `rule_name`: the custom rule that raised the alert, or null. Kept after the rule is renamed or deleted
 
 ## 4. WebSocket messages
 
@@ -124,7 +126,10 @@ Owners and dates match the Taiga Sprint 4 stories (both scripts).
 | DELETE `/api/sensors/{id}` | Delete sensor (its key stops working at once) | UC-SU-29 | Leika |
 | POST `/api/flows` | Ingest flows (section 1) | UC-SU-07 | Leika |
 | POST `/api/sensors/heartbeat` | Heartbeat (section 2) | UC-SU-27 | Leika |
-| GET, PUT `/api/settings/thresholds` | Workspace alert threshold `{min_confidence}` (0 to 1, inside the global range) | UC-SU-44 | Leika |
+| GET, PUT `/api/settings/thresholds` | Workspace alert threshold. GET returns `{min_confidence, allowed_min, allowed_max, default}` (any member); PUT `{min_confidence}` (owner and SOC Manager), outside the global range: `422` | UC-SU-44 | Leika |
+| POST `/api/settings/thresholds/reset` | Back to the global default (owner and SOC Manager) | UC-SU-44 | Leika |
+| GET `/api/rules`, `/api/rules/{id}` | Custom detection rules `{id, name, description, conditions, match, severity, attack_category, is_active, alerts_triggered, created_by, created_at, updated_at}`. Any member can view | UC-SU-41 | Leika |
+| POST `/api/rules`; PUT, DELETE `/api/rules/{id}` | Create, edit (incl. `is_active`) or delete a rule. Owner and SOC Manager only (others get `403`). Name already used: `409`. Each condition is `{field, operator, value, value_to}`; `match` is `all` (AND) or `any` (OR) | UC-SU-40, 42, 43 | Leika |
 | GET `/api/alerts` | Queue: `?status=&severity=&detection_type=&q=&sort=-created_at&page=` | UC-SU-08 to 11 | Mahalakshmi |
 | GET `/api/alerts/{id}` | Alert details | UC-SU-12 | Mahalakshmi |
 | GET `/api/alerts/{id}/history` | Activity timeline `[{at, user, action, note}]` | UC-SU-13 | Mahalakshmi |
@@ -157,7 +162,7 @@ Owners and dates match the Taiga Sprint 4 stories (both scripts).
 ### Later sprints (not in Sprint 4)
 
 Assign to a team member (`POST /api/alerts/{id}/assign` with `{"user_id": 3}`, UC-SU-32), team invites, plans and billing,
-detection rules, reports, email notifications, attack category mappings, global thresholds, scheduled retraining, rollback.
+reports, email notifications, attack category mappings, global thresholds, scheduled retraining, rollback.
 
 ## 7. Model performance (backend to dashboard)
 
