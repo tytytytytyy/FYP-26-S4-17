@@ -177,3 +177,66 @@ def test_password_length_limits(client):
         assert r.status_code == 422
     r = client.post("/api/auth/trial", json={**SIGNUP, "password": "a" * 128})
     assert r.status_code == 201
+
+
+def auth(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_get_me_shows_profile_and_trial(client):
+    signup_and_verify(client)
+    r = client.get("/api/me", headers=auth(login_token(client)))
+    assert r.status_code == 200
+    body = r.json()
+    assert body["email"] == "ty@test.com"
+    assert body["role"] == "owner"
+    assert body["workspace"]["plan"] == "trial"
+
+
+def test_get_me_needs_login(client):
+    assert client.get("/api/me").status_code == 401
+
+
+def test_update_name(client):
+    signup_and_verify(client)
+    token = login_token(client)
+    r = client.patch("/api/me", json={"name": "  Tai  "}, headers=auth(token))
+    assert r.status_code == 200
+    assert r.json()["name"] == "Tai"
+    assert client.get("/api/me", headers=auth(token)).json()["name"] == "Tai"
+
+
+def test_update_with_nothing_is_422(client):
+    signup_and_verify(client)
+    r = client.patch("/api/me", json={}, headers=auth(login_token(client)))
+    assert r.status_code == 422
+
+
+def test_change_password(client):
+    signup_and_verify(client)
+    old_token = login_token(client)
+    body = {"current_password": "password123", "new_password": "newpass123"}
+    r = client.post("/api/me/password", json=body, headers=auth(old_token))
+    assert r.status_code == 200
+    new_token = r.json()["access_token"]
+    # This device keeps working with the new token, other devices are signed out.
+    assert client.get("/api/me", headers=auth(new_token)).status_code == 200
+    assert client.get("/api/me", headers=auth(old_token)).status_code == 401
+    # Only the new password logs in now.
+    assert client.post("/api/auth/login", json=LOGIN).status_code == 401
+    new_login = {"email": "ty@test.com", "password": "newpass123"}
+    assert client.post("/api/auth/login", json=new_login).status_code == 200
+
+
+def test_change_password_wrong_current_is_400(client):
+    signup_and_verify(client)
+    body = {"current_password": "wrongpass1", "new_password": "newpass123"}
+    r = client.post("/api/me/password", json=body, headers=auth(login_token(client)))
+    assert r.status_code == 400
+
+
+def test_change_password_same_as_old_is_400(client):
+    signup_and_verify(client)
+    body = {"current_password": "password123", "new_password": "password123"}
+    r = client.post("/api/me/password", json=body, headers=auth(login_token(client)))
+    assert r.status_code == 400
