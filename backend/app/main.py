@@ -9,6 +9,7 @@ from app.routers.alerts import router as alerts_router
 from app.routers.auth import router as auth_router
 from app.routers.dashboard import router as dashboard_router
 from app.routers.ingest import router as ingest_router
+from app.routers.me import router as me_router
 from app.routers.model import router as model_router
 from app.routers.rules import router as rules_router
 from app.routers.sensors import router as sensors_router
@@ -27,6 +28,7 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(me_router)
 app.include_router(model_router)
 app.include_router(ingest_router)
 app.include_router(sensors_router)
