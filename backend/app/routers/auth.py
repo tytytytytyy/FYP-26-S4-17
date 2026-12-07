@@ -58,7 +58,8 @@ def to_me(user: User) -> Me:
         email=user.email,
         role=user.role,
         created_at=as_utc(user.created_at),
-        workspace=workspace,)
+        workspace=workspace
+        )
 
 
 @router.post("/trial", status_code=status.HTTP_201_CREATED)
