@@ -207,6 +207,14 @@ def test_update_name(client):
     assert client.get("/api/me", headers=auth(token)).json()["name"] == "Tai"
 
 
+def test_update_name_only_spaces_is_422(client):
+    signup_and_verify(client)
+    token = login_token(client)
+    r = client.patch("/api/me", json={"name": "   "}, headers=auth(token))
+    assert r.status_code == 422
+    assert client.get("/api/me", headers=auth(token)).json()["name"] != ""
+
+
 def test_update_with_nothing_is_422(client):
     signup_and_verify(client)
     r = client.patch("/api/me", json={}, headers=auth(login_token(client)))
