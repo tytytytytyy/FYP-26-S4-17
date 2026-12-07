@@ -87,6 +87,25 @@ api('/api/sensors', { method: 'POST', body: { name: 'Office' }, auth: true }) //
 - If the session has expired (401), the user is sent back to the login page automatically.
 - Set `VITE_API_URL` in `frontend/.env` if the backend is not on `http://localhost:8000`.
 
+## Live updates, CSV export and severity chips
+
+```jsx
+import { useAlertSocket } from '../live.js'
+import { downloadAlertsCsv } from '../api.js'
+import SeverityChip from '../components/SeverityChip.jsx'
+
+// alert.created / alert.updated arrive here as they happen. Reconnects on its own.
+const live = useAlertSocket((msg) => {
+  if (msg.type === 'alert.created') setAlerts((list) => [msg.data, ...list])
+})
+<PageHeader title="Alert Queue" role={role} live={live} />   // green "Live" chip while connected
+
+// Export CSV button (U-09): pass the queue's current filters
+<button className="btn" onClick={() => downloadAlertsCsv({ status, severity, q })}>Export CSV</button>
+
+<SeverityChip severity={alert.severity} />                  // Critical / High / Medium / Low colours
+```
+
 ## Useful CSS classes
 
 `card`, `btn`, `btn btn-primary`, `field` (label + input), `banner banner-error` / `banner-warning` / `banner-success` / `banner-info`, `chip`, `muted`.
