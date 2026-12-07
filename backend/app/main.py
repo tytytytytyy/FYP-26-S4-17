@@ -11,6 +11,7 @@ from app.routers.dashboard import router as dashboard_router
 from app.routers.ingest import router as ingest_router
 from app.routers.me import router as me_router
 from app.routers.model import router as model_router
+from app.routers.performance import router as performance_router
 from app.routers.sensors import router as sensors_router
 from app.security import user_from_token
 
@@ -28,6 +29,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(me_router)
 app.include_router(model_router)
+app.include_router(performance_router)
 app.include_router(ingest_router)
 app.include_router(sensors_router)
 # Before alerts_router, so /api/alerts/export.csv is not read as /api/alerts/{alert_id}.

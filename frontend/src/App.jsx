@@ -8,6 +8,7 @@ import ConnectSensorPage from './pages/ConnectSensorPage.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import Locked from './pages/Locked.jsx'
 import Login from './pages/Login.jsx'
+import ModelPerformancePage from './pages/ModelPerformancePage.jsx'
 import Placeholder from './pages/Placeholder.jsx'
 import { ForgotPassword, ResetPassword } from './pages/ResetPassword.jsx'
 import SensorDetailsPage from './pages/SensorDetailsPage.jsx'
@@ -19,6 +20,7 @@ import VerifyEmail from './pages/VerifyEmail.jsx'
 const PAGES = {
   '/dashboard': <Dashboard />,
   '/sensors': <SensorsPage />,
+  '/model': <ModelPerformancePage />,
 }
 
 // Connect Sensor and Sensor Details are not in the sidebar, so they use the Sensors entry for its role check.
