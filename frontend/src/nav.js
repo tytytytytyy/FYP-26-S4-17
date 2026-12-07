@@ -18,7 +18,7 @@ export const CUSTOMER_NAV = [
     items: [
       { path: '/sensors', label: 'Sensors', owner: 'Leika', roles: ['owner', 'it_admin'] },
       { path: '/whitelist', label: 'Whitelist', owner: 'Mahalakshmi' },
-      { path: '/rules', label: 'Detection Rules', owner: 'Leika', roles: ['owner', 'senior_analyst'] },
+      { path: '/rules', label: 'Detection Rules', owner: 'Leika' },
       { path: '/model', label: 'Model Performance', owner: 'Khalis' },
     ],
   },
