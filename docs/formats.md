@@ -166,18 +166,18 @@ detection rules, reports, email notifications, attack category mappings, global 
 ```json
 {
   "version": "v1",
-  "trained_at": "2026-12-01T04:03:25Z",
-  "precision": 0.9453,
+  "trained_at": "2026-12-07T12:12:40Z",
+  "precision": 0.9715,
   "recall": 0.9956,
-  "f1": 0.9698,
-  "false_positive_rate": 0.0104,
+  "f1": 0.9834,
+  "false_positive_rate": 0.0053,
   "labels_used": 0,
   "models": ["Random Forest", "Isolation Forest"],
   "base_dataset": "CIC-IDS2017",
   "labels_by_disposition": { "True Positive": 0, "Benign Positive": 0, "False Positive": 0 },
   "by_category": [
-    { "category": "Bot", "flows": 288, "recall": 0.8229 },
-    { "category": "DDoS", "flows": 25603, "recall": 0.9994 }
+    { "category": "Bot", "flows": 288, "recall": 0.8333 },
+    { "category": "DDoS", "flows": 25603, "recall": 0.9991 }
   ]
 }
 ```
