@@ -37,8 +37,8 @@ export const ADMIN_NAV = [
   {
     heading: 'Admin',
     items: [
-      { path: '/admin/users', label: 'User Accounts', owner: 'Tai' },
-      { path: '/admin/staff/new', label: 'Create Staff Account', owner: 'Tai' },
+      { path: '/admin/users', label: 'User Accounts', owner: 'Tai / Jerome' },
+      { path: '/admin/staff/new', label: 'Create Staff Account', owner: 'Tai / Jerome' },
       { path: '/admin/audit-log', label: 'Audit Log', owner: 'Jerome' },
       { path: '/admin/feedback', label: 'Customer Feedback', owner: 'Jerome' },
       { path: '/admin/retention', label: 'Data Retention', owner: 'Later sprint' },
