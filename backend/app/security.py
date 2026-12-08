@@ -1,3 +1,5 @@
+import base64
+import hashlib
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
@@ -18,12 +20,36 @@ TOKEN_MINUTES = 30  # agreed session timeout
 bearer = HTTPBearer(auto_error=False)
 
 
+# Marks hashes made with the SHA-256 step below. Hashes without it were made before that step
+# was added; they still work and are replaced at the next successful login.
+PREHASH_PREFIX = "sha256-bcrypt$"
+
+
+def _prehash(password: str) -> bytes:
+    """bcrypt only reads the first 72 bytes of a password, but we allow up to 128 characters.
+
+    So the password is first turned into a SHA-256 digest (44 bytes once base64 encoded, which
+    also removes any zero bytes bcrypt cannot take), and that is what bcrypt hashes. Every
+    character of a long passphrase then counts.
+    """
+    return base64.b64encode(hashlib.sha256(password.encode()).digest())
+
+
 def hash_password(password: str) -> str:
-    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+    return PREHASH_PREFIX + bcrypt.hashpw(_prehash(password), bcrypt.gensalt()).decode()
 
 
 def verify_password(password: str, password_hash: str) -> bool:
+    if password_hash.startswith(PREHASH_PREFIX):
+        stored = password_hash.removeprefix(PREHASH_PREFIX).encode()
+        return bcrypt.checkpw(_prehash(password), stored)
+    # Older hash: bcrypt of the password itself.
     return bcrypt.checkpw(password.encode(), password_hash.encode())
+
+
+def needs_rehash(password_hash: str) -> bool:
+    """True for a hash made before the SHA-256 step, so login can replace it."""
+    return not password_hash.startswith(PREHASH_PREFIX)
 
 
 def create_access_token(user: User) -> str:

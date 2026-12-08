@@ -20,7 +20,13 @@ from app.schemas import (
     TrialSignup,
 )
 from app.schemas import Workspace as WorkspaceOut
-from app.security import create_access_token, get_current_user, hash_password, verify_password
+from app.security import (
+    create_access_token,
+    get_current_user,
+    hash_password,
+    needs_rehash,
+    verify_password,
+)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -146,6 +152,9 @@ def login(body: LoginRequest, db: Session = Depends(get_db)) -> LoginResponse:
     if user.is_suspended:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Account suspended")
 
+    if needs_rehash(user.password_hash):
+        # Only possible now, while we have the plain password: upgrade an older hash.
+        user.password_hash = hash_password(body.password)
     user.failed_logins = 0
     user.locked_until = None
     audit.record(db, user, "Logged in", f"User {user.id}")
