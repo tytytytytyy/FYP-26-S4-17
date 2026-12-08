@@ -325,3 +325,32 @@ newest first, 50 a page by default (UC-AD-18). Every filter is optional. `status
 
 `POST /api/admin/feedback/{id}/review`: an admin marks one entry as `Reviewed` (wireframe S-05). Returns the entry. Doing it twice changes nothing.
 Unknown id: `404 {"detail": "Feedback not found"}`.
+
+## 10. Audit log (backend to Admin portal)
+
+`GET /api/admin/audit-log?user=&action=&from=&to=&page=1&page_size=50`: admins only (`403` for anyone else). Newest first, 50 a page by default, `page_size` up to 200 (UC-AD-14, 15).
+
+- `user` and `action` are "contains" searches, any case. `user` matches part of the name or the email.
+- `from` and `to` are days like `2026-12-07`, both included. `from` after `to`: `422`.
+- Opening page 1 adds an `Audit log viewed` line (UC-AD-14 step 2), so paging or exporting does not flood the log.
+
+```json
+{
+  "items": [
+    {
+      "id": 41,
+      "at": "2026-12-07T15:02:11Z",
+      "user": { "id": 7, "name": "Olive Tan", "email": "olive@acme.com" },
+      "role": "owner",
+      "action": "Detection rule created",
+      "target": "Rule 3",
+      "detail": "Block SSH from outside"
+    }
+  ],
+  "total": 1
+}
+```
+
+`user` and `role` are `null` for system actions. `role` is the user's role now (the log has no role column yet).
+
+Logged so far: detection rules, alert threshold, retraining runs, logins (`Logged in`, `Login failed`, `Account locked`), `Logged out`, `Password reset`, `Password changed`, `Profile updated`, the admin actions (`Staff account created`, `Staff role changed`, `Account suspended` and `Account unsuspended`, with the reason in `detail`) and `Audit log viewed`.

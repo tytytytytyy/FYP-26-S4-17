@@ -592,3 +592,24 @@ class SuspendRequest(BaseModel):
 
     reason: str = Field(min_length=1, max_length=1000)
     admin_password: str = Field(min_length=1, max_length=128)
+
+
+# ---------- Admin: audit log (UC-AD-14, 15) ----------
+
+
+class UserContact(BaseModel):
+    id: int
+    name: str
+    email: str
+
+
+class AuditLogEntry(BaseModel):
+    """One line of GET /api/admin/audit-log. user is null for system actions or a deleted user."""
+
+    id: int
+    at: datetime
+    user: UserContact | None = None
+    role: Role | None = None
+    action: str
+    target: str | None = None
+    detail: str | None = None
