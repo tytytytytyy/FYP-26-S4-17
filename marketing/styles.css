@@ -1,16 +1,16 @@
 /* Vigil marketing site. Plain CSS, no build step. Desktop only.
-   Dark, flat and image-led: black and near-black bands, square corners,
-   one accent colour (the logo blue) used sparingly. */
+   Light, flat and image-led, in the dashboard's own colours (frontend/src/styles.css):
+   white and light grey bands, thin grey lines, square corners, the logo blue as the one accent. */
 :root {
-  --black: #000000;
-  --dark: #0e1015;
-  --line: #2a2e37;
-  --text: #ffffff;
-  --body: #c4c9d4;
-  --muted: #8f97a6;
+  --page: #ffffff;
+  --band: #f4f5f7;
+  --line: #d9dde3;
+  --text: #111827;
+  --body: #374151;
+  --muted: #6b7280;
   --blue: #2563eb;
   --blue-dark: #1d4ed8;
-  --blue-text: #60a5fa;
+  --blue-text: #2563eb;
   --font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
 }
 
@@ -20,7 +20,7 @@ html { scroll-behavior: smooth; }
 
 body {
   margin: 0;
-  background: var(--black);
+  background: var(--page);
   color: var(--body);
   font-family: var(--font);
   font-size: 17px;
@@ -52,7 +52,7 @@ p { margin: 0 0 1em; }
 .btn-sm { padding: 8px 16px; font-size: 0.9rem; }
 .btn-primary { background: var(--blue); color: #fff; }
 .btn-primary:hover { background: var(--blue-dark); }
-.btn-light { background: #fff; color: var(--black); }
+.btn-light { background: #fff; color: var(--text); }
 .btn-light:hover { background: #e5e7eb; }
 
 .link-arrow { color: var(--text); font-weight: 700; text-decoration: none; }
@@ -64,7 +64,7 @@ p { margin: 0 0 1em; }
   position: sticky;
   top: 0;
   z-index: 10;
-  background: var(--black);
+  background: var(--page);
   border-bottom: 1px solid var(--line);
 }
 .nav-inner { display: flex; align-items: center; gap: 40px; height: 64px; }
@@ -94,14 +94,15 @@ p { margin: 0 0 1em; }
   left: max(52%, calc(50% + 40px));
   width: 980px;
   aspect-ratio: 16 / 10;
-  box-shadow: -40px 40px 80px rgba(0, 0, 0, 0.6);
+  border: 1px solid var(--line);
+  box-shadow: -24px 32px 64px rgba(17, 24, 39, 0.14);
 }
 
 /* Screenshot slots. The file name shows until the screenshot is added. */
 .shot {
   position: relative;
   aspect-ratio: 16 / 9;
-  background: #141821;
+  background: var(--band);
   border: 1px solid var(--line);
   overflow: hidden;
 }
@@ -125,7 +126,7 @@ p { margin: 0 0 1em; }
 }
 
 /* Results strip */
-.stats { background: var(--dark); border-bottom: 1px solid var(--line); }
+.stats { background: var(--band); border-bottom: 1px solid var(--line); }
 .stats-inner { display: grid; grid-template-columns: repeat(3, 1fr); padding: 44px 0 28px; }
 .stat { padding-right: 24px; }
 .stat + .stat { border-left: 1px solid var(--line); padding-left: 32px; }
@@ -135,7 +136,7 @@ p { margin: 0 0 1em; }
 
 /* Sections */
 .section { padding: 110px 0; }
-.section-dark { background: var(--dark); }
+.section-dark { background: var(--band); }
 .section-lead { color: var(--muted); font-size: 1.1rem; margin-bottom: 48px; max-width: 46em; }
 .fine { color: var(--muted); font-size: 0.85rem; margin-top: 28px; }
 
@@ -162,6 +163,7 @@ p { margin: 0 0 1em; }
 .plan { display: flex; flex-direction: column; padding: 36px 28px; }
 .plan + .plan { border-left: 1px solid var(--line); }
 .plan-trial { background: var(--blue); color: #fff; }
+.plan-trial .plan-name, .plan-trial .price { color: #fff; }
 .plan-name { color: var(--text); font-weight: 700; margin-bottom: 18px; }
 .price { color: var(--text); font-size: 2.6rem; font-weight: 800; letter-spacing: -0.02em; margin: 0; line-height: 1; }
 .per { color: var(--muted); font-size: 0.9rem; margin: 8px 0 24px; }
@@ -195,7 +197,7 @@ p { margin: 0 0 1em; }
 /* Call to action: full-width blue band */
 .cta { background: var(--blue); padding: 72px 0; }
 .cta-inner { display: flex; align-items: center; justify-content: space-between; gap: 32px; }
-.cta h2 { margin-bottom: 8px; }
+.cta h2 { margin-bottom: 8px; color: #fff; }
 .cta p { color: #dbeafe; margin: 0; font-size: 1.1rem; }
 
 /* Team: names only, divided by lines */
@@ -206,7 +208,7 @@ p { margin: 0 0 1em; }
 .team .role { color: var(--muted); font-size: 0.9rem; margin: 4px 0 0; }
 
 /* Footer: link columns */
-.footer { background: var(--dark); border-top: 1px solid var(--line); padding: 56px 0 32px; font-size: 0.92rem; }
+.footer { background: var(--band); border-top: 1px solid var(--line); padding: 56px 0 32px; font-size: 0.92rem; }
 .footer-cols { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 32px; }
 .footer-cols img { height: 32px; width: auto; }
 .footer-head { color: var(--text); font-weight: 700; margin-bottom: 12px; }
