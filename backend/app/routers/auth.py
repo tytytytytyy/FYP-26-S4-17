@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import audit
 from app.db import get_db
 from app.email_sender import send_reset_email, send_verify_email
 from app.models import AuthToken, User, Workspace
@@ -134,6 +135,9 @@ def login(body: LoginRequest, db: Session = Depends(get_db)) -> LoginResponse:
         if user.failed_logins >= LOCK_AFTER:
             user.locked_until = now + timedelta(minutes=LOCK_MINUTES)
             user.failed_logins = 0
+            audit.record(db, user, "Account locked", f"User {user.id}", "5 failed logins in a row")
+        else:
+            audit.record(db, user, "Login failed", f"User {user.id}", "Wrong password")
         db.commit()
         raise bad_login
 
@@ -144,6 +148,7 @@ def login(body: LoginRequest, db: Session = Depends(get_db)) -> LoginResponse:
 
     user.failed_logins = 0
     user.locked_until = None
+    audit.record(db, user, "Logged in", f"User {user.id}")
     db.commit()
     return LoginResponse(access_token=create_access_token(user), role=user.role)
 
@@ -151,6 +156,7 @@ def login(body: LoginRequest, db: Session = Depends(get_db)) -> LoginResponse:
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 def logout(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> None:
     user.token_version += 1
+    audit.record(db, user, "Logged out", f"User {user.id}")
     db.commit()
 
 @router.post("/forgot-password", status_code=status.HTTP_202_ACCEPTED)
@@ -181,5 +187,6 @@ def reset_password(body: ResetPassword, db: Session = Depends(get_db)) -> dict:
     user.locked_until = None
     user.email_verified = True  # they opened a link sent to this email, so it's theirs
     record.used_at = now
+    audit.record(db, user, "Password reset", f"User {user.id}", "Through the emailed link")
     db.commit()
     return {"status": "password_reset"}

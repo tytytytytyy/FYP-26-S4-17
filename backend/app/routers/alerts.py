@@ -47,6 +47,8 @@ can_triage = require_role(
 
 SEVERITY_RANK = {"Low": 1, "Medium": 2, "High": 3, "Critical": 4}
 SORT_FIELDS = {"created_at", "severity", "confidence"}
+# These roles may take over an escalated alert from the analyst who escalated it (UC-SU-35).
+TAKE_OVER_ROLES = {Role.senior_analyst.value, Role.soc_manager.value, Role.owner.value}
 
 
 def load_own_alert(db: Session, user: models.User, alert_id: int) -> models.Alert:
@@ -65,6 +67,23 @@ def load_own_alert(db: Session, user: models.User, alert_id: int) -> models.Aler
 def check_open(alert: models.Alert) -> None:
     if alert.status == AlertStatus.closed.value:
         raise HTTPException(status.HTTP_409_CONFLICT, "This alert is already closed")
+
+
+def check_assignee(db: Session, alert: models.Alert, user: models.User) -> None:
+    """Only the assignee may change an alert. A Senior Analyst, SOC Manager or Owner may take over an escalated one.
+
+    The analyst who escalates an alert stays its assignee, so without this rule nobody senior
+    could review it.
+    """
+    if alert.assigned_to_id in (None, user.id):
+        return
+    if alert.status == AlertStatus.escalated.value and user.role in TAKE_OVER_ROLES:
+        previous = alert.assigned_to.name if alert.assigned_to else "someone"
+        alert.assigned_to_id = user.id
+        alert.assigned_to = user
+        log_event(db, alert, user, "Took over escalated alert", f"Previously assigned to {previous}")
+        return
+    raise HTTPException(status.HTTP_409_CONFLICT, f"Assigned to {alert.assigned_to.name}, not to you")
 
 
 def log_event(db: Session, alert: models.Alert, user: models.User, action: str, note: str | None):
@@ -182,10 +201,13 @@ async def assign_alert(
         raise HTTPException(status.HTTP_501_NOT_IMPLEMENTED, "Assigning to others is not built yet")
     alert = load_own_alert(db, user, alert_id)
     check_open(alert)
-    if alert.assigned_to_id not in (None, user.id):
+    if alert.assigned_to_id not in (None, user.id) and not (
+        alert.status == AlertStatus.escalated.value and user.role in TAKE_OVER_ROLES
+    ):
         raise HTTPException(
             status.HTTP_409_CONFLICT, f"Already assigned to {alert.assigned_to.name}"
         )
+    check_assignee(db, alert, user)
     alert.assigned_to_id = user.id
     alert.assigned_to = user
     if alert.status == AlertStatus.new.value:
@@ -205,10 +227,7 @@ async def update_status(
 ) -> Alert:
     alert = load_own_alert(db, user, alert_id)
     check_open(alert)
-    if alert.assigned_to_id not in (None, user.id):
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, f"Assigned to {alert.assigned_to.name}, not to you"
-        )
+    check_assignee(db, alert, user)
     old = alert.status
     alert.status = body.status.value
     log_event(db, alert, user, f"Status changed from {old} to {alert.status}", body.note)
@@ -226,10 +245,7 @@ async def close_alert(
 ) -> Alert:
     alert = load_own_alert(db, user, alert_id)
     check_open(alert)
-    if alert.assigned_to_id not in (None, user.id):
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, f"Assigned to {alert.assigned_to.name}, not to you"
-        )
+    check_assignee(db, alert, user)
     alert.status = AlertStatus.closed.value
     # The label is what the model is retrained on later (UC-ML-14).
     alert.disposition = body.disposition.value
@@ -256,10 +272,7 @@ async def escalate_alert(
     check_open(alert)
     if alert.status == AlertStatus.escalated.value:
         raise HTTPException(status.HTTP_409_CONFLICT, "This alert is already escalated")
-    if alert.assigned_to_id not in (None, user.id):
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, f"Assigned to {alert.assigned_to.name}, not to you"
-        )
+    check_assignee(db, alert, user)
     alert.status = AlertStatus.escalated.value
     log_event(db, alert, user, "Escalated to a Senior Analyst", body.reason.strip())
     db.commit()

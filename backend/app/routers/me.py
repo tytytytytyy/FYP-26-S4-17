@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app import audit
 from app.db import get_db
 from app.email_sender import send_password_changed_email
 from app.models import User
@@ -22,7 +23,10 @@ def get_me(user: User = Depends(get_current_user)) -> Me:
 def update_me(
     body: MeUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> Me:
+    old = user.name
     user.name = body.name.strip()
+    if user.name != old:
+        audit.record(db, user, "Profile updated", f"User {user.id}", f"Name: {old} -> {user.name}")
     db.commit()
     return to_me(user)
 
@@ -38,6 +42,7 @@ def change_password(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "New password must be different")
     user.password_hash = hash_password(body.new_password)
     user.token_version += 1  # signs out every other device
+    audit.record(db, user, "Password changed", f"User {user.id}")
     db.commit()
     send_password_changed_email(user.email)
     # A fresh token, so this device stays logged in.

@@ -145,6 +145,7 @@ Owners and dates match the Taiga Sprint 4 stories (both scripts).
 | GET `/api/dashboard/summary` | Counts by severity, attack category and status for the charts | UC-SU-14 | Jerome |
 | GET `/api/alerts/export.csv` | Same filters as `GET /api/alerts`, returns a CSV file | UC-SU-19 | Jerome |
 | GET `/api/model/performance` | Precision, recall, F1, false positive rate of the active model | UC-SU-45 | Khalis |
+| GET `/api/model/performance/workspace` | Precision, recall and false positive rate on the workspace's own closed alerts, by week and attack category: `?date_from=&date_to=` | UC-SU-45 | Leika |
 | POST `/api/model/retrain` | Start retraining from TP/BP/FP labels (ML Engineer only). Returns `202` and a run id | UC-ML-14 | Khalis |
 | GET `/api/model/retrain/{run_id}` | How a retraining run is going, and the deploy gate result when it is done (ML Engineer only) | UC-ML-14 | Khalis |
 | GET `/api/model/retrain/preview` | Labels a run would use for `?date_from=&date_to=`, by disposition, and whether a run is in progress (ML Engineer only) | UC-ML-14 | Leika |
@@ -154,17 +155,20 @@ Owners and dates match the Taiga Sprint 4 stories (both scripts).
 
 | Method and path | What it does | Use case | Owner |
 | --- | --- | --- | --- |
-| POST `/api/admin/staff`; GET `/api/admin/users?q=`; GET `/api/admin/users/{id}` | Create staff, search and view users | UC-AD-07 to 09 | Tai |
-| PATCH `/api/admin/users/{id}/role`; POST `.../suspend`, `.../unsuspend`; DELETE `/api/admin/users/{id}` | Change role, suspend, unsuspend, delete | UC-AD-10 to 13 | Tai |
+| GET `/api/admin/users?q=&role=&status=` | Search accounts by ID, name or email. `role`: `customer`, `ml_engineer` or `admin`; `status`: `active`, `unverified` or `suspended`. Items are `{id, name, email, role, company, plan, status, email_verified, created_at}` (`company` and `plan` are null for staff). Admin only | UC-AD-08 | Tai |
+| GET `/api/admin/users/{id}` | One account, same shape | UC-AD-09 | Tai |
+| POST `/api/admin/staff` | `{name, email, role, admin_password}`, role `ml_engineer` or `admin`. Emails a 24-hour link to set the password (the Reset Password page). Used email: `409`. A wrong `admin_password` on this or the calls below is `400`, not `401` | UC-AD-07 | Tai |
+| PATCH `/api/admin/users/{id}/role` | `{role, admin_password}`. Staff only, not your own account, not a suspended one. Ends the user's sessions | UC-AD-10 | Tai |
+| POST `/api/admin/users/{id}/suspend`, `.../unsuspend` | `{reason, admin_password}`. Suspend ends sessions, blocks login and unassigns their open alerts; not your own account | UC-AD-11, 12 | Tai |
 | GET `/api/model/versions`; GET `/api/model/versions/{id}` | MLflow versions and their metrics | UC-ML-16, 17 | Khalis |
 | GET `/api/dispositions` | Review shared dispositions | UC-ML-13 | Khalis |
-| GET `/api/admin/audit-log` | `?user=&action=&from=&to=` | UC-AD-14, 15 | Jerome |
+| GET `/api/admin/audit-log` | `?user=&action=&from=&to=` | UC-AD-14, 15 | Tai (page: Jerome) |
 | POST `/api/feedback`; GET `/api/admin/feedback`; POST `/api/admin/feedback/{id}/review` | Give feedback, admin reviews it (section 9) | UC-SU-22, UC-AD-18 | Jerome |
 
 ### Later sprints (not in Sprint 4)
 
-Assign to a team member (`POST /api/alerts/{id}/assign` with `{"user_id": 3}`, UC-SU-32), team invites, plans and billing,
-reports, email notifications, attack category mappings, global thresholds, scheduled retraining, rollback.
+Assign to a team member (`POST /api/alerts/{id}/assign` with `{"user_id": 3}`, UC-SU-32), team invites, plans and billing, delete user account (UC-AD-13), reports, email notifications, attack category mappings, global thresholds, scheduled retraining, rollback.
+
 
 ## 7. Model performance (backend to dashboard)
 
@@ -194,6 +198,31 @@ Send the login token in the header `Authorization: Bearer <token>`. Any logged-i
 The four scores are measured on the held-back set. The label counts are 0 until analyst labels are stored.
 `by_category` lists every attack category A to Z, with the number of held-back flows (`flows`) and the share of them that raised an alert (`recall`). Precision and false positive rate per category are not given yet. The list is empty if the report has no per-category scores.
 If no model has been trained yet: `404 {"detail": "No model has been trained yet."}`.
+
+### Model performance on the workspace's own traffic (U-12)
+
+`GET /api/model/performance/workspace?date_from=2026-11-08&date_to=2026-12-07`
+
+Both dates are optional and included; without them it shows the last 30 days (at most 366). Any customer role can call it (staff get `403`). Only alerts raised by the models count, by the day they were raised.
+
+```json
+{
+  "date_from": "2026-11-08", "date_to": "2026-12-07", "model_version": "v1",
+  "closed_alerts": 42,
+  "labels_by_disposition": { "True Positive": 30, "Benign Positive": 4, "False Positive": 8 },
+  "flows_without_alert": 15800,
+  "enough_data": true, "min_closed_alerts": 10,
+  "precision": 0.7143, "recall": 0.9956, "false_positive_rate": 0.0008,
+  "by_week": [{ "week_start": "2026-11-08", "closed_alerts": 6, "precision": 0.6667, "recall": 0.9956, "false_positive_rate": 0.0011 }],
+  "by_category": [{ "category": "DDoS", "labels": 20, "precision": 0.9, "recall": 0.9994, "false_positive_rate": 0.0001 }]
+}
+```
+
+- `precision` is the share of closed alerts marked True Positive.
+- `false_positive_rate` is False Positive and Benign Positive alerts out of those alerts plus the flows that raised no alert (Benign Positive counts as not a threat, as in retraining).
+- `recall` cannot come from closed alerts (missed attacks never become alerts), so it is the held-back recall of the model version that was live (section 7). It is `null` for `Unknown (anomaly)` and before a model is trained.
+- `by_week` goes in 7-day steps from `date_from`. A score is `null` when there is nothing to divide by.
+- `enough_data` is `false` below 10 closed alerts: the page shows "Not enough labelled alerts yet to show performance".
 
 ## 8. Retrain the model (backend to dashboard)
 
@@ -296,3 +325,32 @@ newest first, 50 a page by default (UC-AD-18). Every filter is optional. `status
 
 `POST /api/admin/feedback/{id}/review`: an admin marks one entry as `Reviewed` (wireframe S-05). Returns the entry. Doing it twice changes nothing.
 Unknown id: `404 {"detail": "Feedback not found"}`.
+
+## 10. Audit log (backend to Admin portal)
+
+`GET /api/admin/audit-log?user=&action=&from=&to=&page=1&page_size=50`: admins only (`403` for anyone else). Newest first, 50 a page by default, `page_size` up to 200 (UC-AD-14, 15).
+
+- `user` and `action` are "contains" searches, any case. `user` matches part of the name or the email.
+- `from` and `to` are days like `2026-12-07`, both included. `from` after `to`: `422`.
+- Opening page 1 adds an `Audit log viewed` line (UC-AD-14 step 2), so paging or exporting does not flood the log.
+
+```json
+{
+  "items": [
+    {
+      "id": 41,
+      "at": "2026-12-07T15:02:11Z",
+      "user": { "id": 7, "name": "Olive Tan", "email": "olive@acme.com" },
+      "role": "owner",
+      "action": "Detection rule created",
+      "target": "Rule 3",
+      "detail": "Block SSH from outside"
+    }
+  ],
+  "total": 1
+}
+```
+
+`user` and `role` are `null` for system actions. `role` is the user's role now (the log has no role column yet).
+
+Logged so far: detection rules, alert threshold, retraining runs, logins (`Logged in`, `Login failed`, `Account locked`), `Logged out`, `Password reset`, `Password changed`, `Profile updated`, the admin actions (`Staff account created`, `Staff role changed`, `Account suspended` and `Account unsuspended`, with the reason in `detail`) and `Audit log viewed`.

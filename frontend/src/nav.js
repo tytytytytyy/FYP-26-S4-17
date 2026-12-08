@@ -10,6 +10,7 @@ export const CUSTOMER_NAV = [
       { path: '/dashboard', label: 'Dashboard', owner: 'Jerome' },
       { path: '/alerts', label: 'Alert Queue', owner: 'Jerome / Mahalakshmi' },
       { path: '/alerts/history', label: 'Alert History', owner: 'Mahalakshmi' },
+      { path: '/alerts/mine', label: 'My Triage History', owner: 'Mahalakshmi', roles: ['owner', 'soc_manager', 'senior_analyst', 'analyst'] },
       { path: '/escalated', label: 'Escalated to Me', owner: 'Mahalakshmi', roles: ['owner', 'soc_manager', 'senior_analyst'] },
     ],
   },
@@ -19,7 +20,7 @@ export const CUSTOMER_NAV = [
       { path: '/sensors', label: 'Sensors', owner: 'Leika', roles: ['owner', 'it_admin'] },
       { path: '/whitelist', label: 'Whitelist', owner: 'Mahalakshmi' },
       { path: '/rules', label: 'Detection Rules', owner: 'Leika' },
-      { path: '/model', label: 'Model Performance', owner: 'Khalis' },
+      { path: '/model', label: 'Model Performance', owner: 'Leika' },
     ],
   },
   {
