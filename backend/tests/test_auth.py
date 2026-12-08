@@ -1,12 +1,14 @@
+import bcrypt
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select, update
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import models  # noqa: F401  (loads the tables so create_all knows them)
+from app import models  # (also loads the tables so create_all knows them)
 from app.db import Base, get_db
 from app.main import app
+from app.security import PREHASH_PREFIX
 
 # CI has no PostgreSQL, so tests use a throwaway SQLite database in memory.
 engine = create_engine(
@@ -177,6 +179,50 @@ def test_password_length_limits(client):
         assert r.status_code == 422
     r = client.post("/api/auth/trial", json={**SIGNUP, "password": "a" * 128})
     assert r.status_code == 201
+
+
+def test_every_character_of_a_long_password_counts(client):
+    # bcrypt alone only reads 72 bytes, so these two would have matched before the SHA-256 step.
+    long_password = "a" * 72 + "right ending"
+    client.post("/api/auth/trial", json={**SIGNUP, "password": long_password})
+    client.get("/api/auth/verify", params={"token": client.sent["ty@test.com"]})
+    wrong = client.post("/api/auth/login", json={**LOGIN, "password": "a" * 72 + "wrong ending"})
+    assert wrong.status_code == 401
+    right = client.post("/api/auth/login", json={**LOGIN, "password": long_password})
+    assert right.status_code == 200
+
+
+def test_new_hashes_are_never_the_plain_password(client):
+    signup_and_verify(client)
+    with TestingSession() as db:
+        stored = db.scalar(select(models.User.password_hash))
+    assert stored.startswith(PREHASH_PREFIX)
+    assert "password123" not in stored
+
+
+def test_an_older_hash_still_logs_in_and_is_upgraded(client):
+    signup_and_verify(client)
+    old_style = bcrypt.hashpw(b"password123", bcrypt.gensalt()).decode()
+    with TestingSession() as db:
+        db.execute(update(models.User).values(password_hash=old_style))
+        db.commit()
+    assert client.post("/api/auth/login", json=LOGIN).status_code == 200
+    with TestingSession() as db:
+        stored = db.scalar(select(models.User.password_hash))
+    assert stored.startswith(PREHASH_PREFIX)
+    assert client.post("/api/auth/login", json=LOGIN).status_code == 200
+
+
+def test_an_older_hash_with_a_wrong_password_is_not_upgraded(client):
+    signup_and_verify(client)
+    old_style = bcrypt.hashpw(b"password123", bcrypt.gensalt()).decode()
+    with TestingSession() as db:
+        db.execute(update(models.User).values(password_hash=old_style))
+        db.commit()
+    r = client.post("/api/auth/login", json={**LOGIN, "password": "wrongpass"})
+    assert r.status_code == 401
+    with TestingSession() as db:
+        assert db.scalar(select(models.User.password_hash)) == old_style
 
 
 def auth(token):
