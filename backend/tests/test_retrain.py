@@ -2,6 +2,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from app import models
 from app.config import settings
 from app.main import app
 from app.retraining import (
@@ -15,7 +16,7 @@ from app.retraining import (
 from app.schemas import MetricChange, RetrainOutcome
 
 from tests import test_sensors
-from tests.test_sensors import make_user
+from tests.test_sensors import TestingSession, make_user
 
 # The same test client and in-memory database that the sensor tests use.
 client = test_sensors.client
@@ -244,3 +245,96 @@ def test_the_outcome_status_is_the_gate_result_not_the_version_status():
     assert outcome.worsened == []
     assert outcome.recall == 0.95
     assert outcome.analyst_labels == {"BENIGN": 1}
+
+
+# ---------- Preview, latest run and "before" scores (Retrain page, M-01) ----------
+
+
+def test_preview_counts_the_labels_a_run_would_use(client, engineer, setup):
+    _, labels, _ = setup
+    labels.flows = [FLOW, FLOW, AnalystFlow({"Flow Bytes/s": 1.0}, "True Positive", "DDoS")]
+
+    response = client.get(
+        "/api/model/retrain/preview",
+        params={"date_from": "2026-12-01", "date_to": "2026-12-05"},
+        headers=engineer,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "labels": 3,
+        "labels_by_disposition": {"True Positive": 1, "Benign Positive": 0, "False Positive": 2},
+        "running": False,
+    }
+    assert [str(day) for day in labels.asked] == ["2026-12-01", "2026-12-05"]
+
+
+def test_preview_says_when_a_run_is_in_progress(client, engineer, setup):
+    runner, _, _ = setup
+    runner.begin()
+
+    assert client.get("/api/model/retrain/preview", headers=engineer).json()["running"] is True
+
+
+def test_preview_rejects_a_backwards_range(client, engineer, setup):
+    response = client.get(
+        "/api/model/retrain/preview",
+        params={"date_from": "2026-12-05", "date_to": "2026-12-01"},
+        headers=engineer,
+    )
+
+    assert response.status_code == 422
+
+
+def test_latest_is_null_before_any_run_and_then_the_newest(client, engineer, setup):
+    assert client.get("/api/model/retrain/latest", headers=engineer).json() is None
+
+    first = client.post("/api/model/retrain", headers=engineer).json()["run_id"]
+    second = client.post("/api/model/retrain", headers=engineer).json()["run_id"]
+
+    latest = client.get("/api/model/retrain/latest", headers=engineer).json()
+    assert latest["run_id"] == second != first
+    assert latest["status"] == "finished"
+
+
+def test_a_run_keeps_the_active_scores_from_when_it_started(client, engineer, setup, model_folder):
+    report = {"version": 3, "metrics": {"precision": 0.97, "recall": 0.9, "f1": 0.93,
+                                        "false_positive_rate": 0.01}}
+    (model_folder / "baseline_metrics.json").write_text(json.dumps(report))
+
+    run = client.post("/api/model/retrain", headers=engineer).json()
+
+    assert run["before"] == {
+        "version": "v3", "precision": 0.97, "recall": 0.9, "f1": 0.93, "false_positive_rate": 0.01,
+    }
+
+
+def test_only_an_ml_engineer_can_preview_or_see_the_latest_run(client, setup):
+    owner, _ = make_user(role="owner", email="owner@test.com")
+
+    for path in ("/api/model/retrain/preview", "/api/model/retrain/latest"):
+        assert client.get(path).status_code == 401
+        assert client.get(path, headers=owner).status_code == 403
+
+
+def audit_lines():
+    with TestingSession() as db:
+        return [(row.action, row.target, row.detail) for row in db.query(models.AuditEntry)]
+
+
+def test_start_and_gate_outcome_go_in_the_audit_log(client, engineer, setup):
+    run_id = client.post("/api/model/retrain", headers=engineer).json()["run_id"]
+
+    assert audit_lines() == [
+        ("Model retraining started", "Model", f"Run {run_id[:8]}: 2 labels"),
+        ("Model retraining finished", "Model", f"Run {run_id[:8]}: v2 Held"),
+    ]
+
+
+def test_a_failed_run_is_audited_as_failed(client, engineer, setup):
+    _, _, job = setup
+    job.error = RuntimeError("boom")
+
+    run_id = client.post("/api/model/retrain", headers=engineer).json()["run_id"]
+
+    assert audit_lines()[-1] == ("Model retraining finished", "Model", f"Run {run_id[:8]}: failed")

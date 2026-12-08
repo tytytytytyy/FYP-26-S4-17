@@ -58,7 +58,7 @@ export default function AdminUsers() {
             <input
               id="u-search"
               type="search"
-              placeholder="Name, email or workspace"
+              placeholder="Name, email or user ID"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />

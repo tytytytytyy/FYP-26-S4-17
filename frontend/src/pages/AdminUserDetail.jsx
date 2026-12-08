@@ -141,7 +141,7 @@ export default function AdminUserDetail() {
             {staff && (
               <div className="field">
                 <label htmlFor="staff-role">Staff role (staff only)</label>
-                <select id="staff-role" value={newRole} onChange={(e) => setNewRole(e.target.value)} disabled={self}>
+                <select id="staff-role" value={newRole} onChange={(e) => setNewRole(e.target.value)} disabled={self || suspended}>
                   {STAFF_ROLES.map((r) => (
                     <option key={r} value={r}>
                       {roleName(r)}
@@ -154,7 +154,7 @@ export default function AdminUserDetail() {
               <button
                 type="button"
                 className="btn"
-                disabled={self || newRole === user.role}
+                disabled={self || suspended || newRole === user.role}
                 onClick={() => {
                   setDone('')
                   setDialog('role')
@@ -163,6 +163,7 @@ export default function AdminUserDetail() {
                 Change Role
               </button>
             )}
+            {staff && suspended && <p className="small muted">Unsuspend the account before changing its role.</p>}
             {!staff && <p className="small muted">Customer roles are changed by the Workspace Owner on their Team page.</p>}
             <button
               type="button"
@@ -182,7 +183,7 @@ export default function AdminUserDetail() {
       {dialog === 'role' && (
         <AdminConfirmDialog
           title={`Change role to ${roleName(newRole)}?`}
-          text={`${user.name} will see the ${newRole === 'admin' ? 'Admin portal' : 'ML Engineer portal'} the next time they log in.`}
+          text={`${user.name} is logged out now and sees the ${newRole === 'admin' ? 'Admin portal' : 'ML Engineer portal'} when they log in again.`}
           confirmLabel="Change Role"
           onConfirm={changeRole}
           onCancel={() => setDialog(null)}
@@ -191,7 +192,7 @@ export default function AdminUserDetail() {
       {dialog === 'suspend' && (
         <AdminConfirmDialog
           title="Suspend this user?"
-          text={`They cannot log in.${staff ? '' : ' If they are a customer, their sensors stop sending traffic.'}`}
+          text="They are logged out now and cannot log in. Any open alerts assigned to them go back to the unassigned queue."
           confirmLabel="Suspend"
           danger
           askReason
