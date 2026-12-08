@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
+from app import audit
 from app.db import get_db
 from app.email_sender import send_staff_invite_email
 from app.models import Alert, AlertEvent, User
@@ -148,6 +149,7 @@ def create_staff(
     db.flush()  # gives the user an id before we create the token
     # A "reset" token, so the existing Reset Password page sets the password and verifies the email.
     raw = new_token(db, user, "reset", INVITE_HOURS)
+    audit.record(db, admin, "Staff account created", f"User {user.id}", f"{email} as {user.role}")
     db.commit()
     send_staff_invite_email(email, raw)
     return to_admin_user(user)
@@ -172,8 +174,10 @@ def change_staff_role(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "You cannot remove the last active Admin")
     check_admin_password(admin, body.admin_password)
 
+    old_role = user.role
     user.role = body.role.value
     user.token_version += 1  # ends their sessions, so the new role applies at once
+    audit.record(db, admin, "Staff role changed", f"User {user.id}", f"{old_role} -> {user.role}")
     db.commit()
     return to_admin_user(user)
 
@@ -205,6 +209,7 @@ def suspend_user(
     if open_ids:
         db.execute(update(Alert).where(Alert.id.in_(open_ids)).values(assigned_to_id=None))
         db.add_all(AlertEvent(alert_id=i, action="Unassigned: user suspended") for i in open_ids)
+    audit.record(db, admin, "Account suspended", f"User {user.id}", body.reason)
     db.commit()
     return to_admin_user(user)
 
@@ -224,5 +229,6 @@ def unsuspend_user(
     user.is_suspended = False
     user.failed_logins = 0
     user.locked_until = None
+    audit.record(db, admin, "Account unsuspended", f"User {user.id}", body.reason)
     db.commit()
     return to_admin_user(user)

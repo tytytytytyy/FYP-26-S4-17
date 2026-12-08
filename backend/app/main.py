@@ -6,6 +6,7 @@ from app.config import settings
 from app.db import get_db
 from app.hub import hub
 from app.routers.admin import router as admin_router
+from app.routers.audit_log import router as audit_log_router
 from app.routers.alerts import router as alerts_router
 from app.routers.auth import router as auth_router
 from app.routers.dashboard import router as dashboard_router
@@ -33,6 +34,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(me_router)
 app.include_router(admin_router)
+app.include_router(audit_log_router)
 app.include_router(model_router)
 app.include_router(performance_router)
 app.include_router(ingest_router)
