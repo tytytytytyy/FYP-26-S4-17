@@ -293,8 +293,7 @@ def test_and_or_and_ranges_and_subnets(client):
 
 
 def test_rules_work_while_the_model_is_missing(client, monkeypatch):
-    monkeypatch.setattr(alerting, "_scorer", None)
-    monkeypatch.setattr(alerting, "_scorer_failed", True)
+    monkeypatch.setattr(alerting, "get_scorer", lambda: None)
     owner, analyst, _, key, _ = setup(client)
     create(client, owner)
     send(client, key, 1, dst_port=22)

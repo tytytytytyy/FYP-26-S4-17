@@ -10,7 +10,6 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import pandas as pd
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -29,31 +28,54 @@ log = logging.getLogger(__name__)
 session_factory = SessionLocal
 
 _scorer: Any = None
-_scorer_failed = False
+_UNSET = object()
+_loaded_version: Any = _UNSET  # which model files _scorer was loaded from
+
+
+def _model_version(models_dir: Path) -> tuple | None:
+    """A fingerprint of the two model files, or None while they are missing.
+
+    Khalis's retraining replaces these files, so a changed fingerprint means a new model.
+    """
+    try:
+        files = (models_dir / "classifier.joblib", models_dir / "anomaly_detector.joblib")
+        return tuple((f.stat().st_mtime_ns, f.stat().st_size) for f in files)
+    except OSError:
+        return None
+
+
+def _load_scorer(models_dir: Path) -> Any:
+    ml_code = str(Path(settings.ml_code_dir).resolve())
+    if ml_code not in sys.path:
+        sys.path.insert(0, ml_code)
+    from ids_ml.alert_scorer import AlertScorer
+
+    return AlertScorer.load(models_dir / "classifier.joblib", models_dir / "anomaly_detector.joblib")
 
 
 def get_scorer() -> Any | None:
-    """The AlertScorer, loaded once. None when the models have not been trained yet.
+    """The AlertScorer, or None when the models have not been trained yet.
 
-    A missing model must not break flow ingest: flows are still saved, they just raise no alerts
-    until `python -m ids_ml.train` has written the models (see the README).
+    The model files are checked on every call (two cheap file lookups). If they changed, for
+    example after a retrain, the new model is loaded, so the backend never needs a restart.
+    A missing or broken model must not break flow ingest: flows are still saved, they just raise
+    no alerts until `python -m ids_ml.train` has written working models (see the README).
     """
-    global _scorer, _scorer_failed
-    if _scorer is not None or _scorer_failed:
-        return _scorer
+    global _scorer, _loaded_version
+    models_dir = Path(settings.ml_models_dir)
+    version = _model_version(models_dir)
+    if version == _loaded_version:
+        return _scorer  # same files as last time (or still missing / still broken)
+    _loaded_version = version
+    if version is None:
+        _scorer = None
+        log.warning("No trained models in %s, no alerts will be raised", models_dir)
+        return None
     try:
-        ml_code = str(Path(settings.ml_code_dir).resolve())
-        if ml_code not in sys.path:
-            sys.path.insert(0, ml_code)
-        from ids_ml.alert_scorer import AlertScorer
-
-        models_dir = Path(settings.ml_models_dir)
-        _scorer = AlertScorer.load(
-            models_dir / "classifier.joblib", models_dir / "anomaly_detector.joblib"
-        )
+        _scorer = _load_scorer(models_dir)
         log.info("Alert scorer loaded from %s", models_dir)
-    except Exception as err:  # missing files, missing packages, bad model files
-        _scorer_failed = True
+    except Exception as err:  # missing packages, bad model files
+        _scorer = None
         log.warning("Alert scorer not available, no alerts will be raised: %s", err)
     return _scorer
 
@@ -142,6 +164,8 @@ def create_alerts(db: Session, flow_pks: list[int]) -> list[models.Alert]:
     if not flow_pks:
         return []
     scorer = get_scorer()
+    import pandas as pd  # only needed once there is a model to score with
+
     flows = list(db.scalars(select(models.FlowRecord).where(models.FlowRecord.id.in_(flow_pks))))
     already = set(
         db.scalars(select(models.Alert.flow_pk).where(models.Alert.flow_pk.in_(flow_pks)))
