@@ -2,7 +2,7 @@
 
 - `notebooks/`: exploration and training experiments (Jupyter).
 - Training data goes in `ml/data/` (ignored by git, it's too big). Download CIC-IDS2017 there.
-- Trained models (`*.joblib`) are also ignored by git.
+- Trained models (`*.joblib`) are also ignored by git, except `classifier.joblib` and `anomaly_detector.joblib` in `ml/models/`. Those two are small and kept in git so a fresh clone can score flows right away.
 
 What it must do (PRD 1.3):
 
@@ -39,7 +39,7 @@ the Random Forest and the Isolation Forest on the 80%, and scores the held-back 
 
 Written to `ml/models/`:
 
-- `classifier.joblib`, `anomaly_detector.joblib`: the two models (ignored by git).
+- `classifier.joblib`, `anomaly_detector.joblib`: the two models (kept in git, from the same run as `baseline_metrics.json`).
   The detector file also carries `anomaly_extreme_`, the score that gives an anomaly confidence of 1.0.
 - `holdout.joblib`: the held-back flows (ignored by git). Every model version is judged on these
   same flows (UC-ML-14). A later run on different data stops instead of replacing them; pass

@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from app.schemas import CategoryScore, Disposition, ModelPerformance
+from app.schemas import CategoryScore, Disposition, ModelPerformance, ModelScores
 
 METRICS_FILE = "baseline_metrics.json"
 MODEL_NAMES = ["Random Forest", "Isolation Forest"]
@@ -37,6 +37,11 @@ def read_model_performance(model_dir: str | Path) -> ModelPerformance:
     )
 
 
+def model_is_trained(model_dir: str | Path) -> bool:
+    """True when a trained model's report exists, so there is something to retrain."""
+    return (Path(model_dir) / METRICS_FILE).is_file()
+
+
 def read_category_scores(metrics: dict) -> list[CategoryScore]:
     """Recall per attack category, A to Z.
 
@@ -48,3 +53,23 @@ def read_category_scores(metrics: dict) -> list[CategoryScore]:
         CategoryScore(category=name, flows=scores["support"], recall=scores["recall"])
         for name, scores in sorted(per_category.items())
     ]
+
+
+def read_active_scores(model_dir: str | Path) -> ModelScores | None:
+    """The active model's four scores, or None when no model has been trained yet.
+
+    Retraining compares the new model with these (ml/ids_ml/retrainer.py reads the same report),
+    so the Retrain page can show each score before and after.
+    """
+    path = Path(model_dir) / METRICS_FILE
+    if not path.is_file():
+        return None
+    report = json.loads(path.read_text(encoding="utf-8"))
+    metrics = report.get("metrics", {})
+    return ModelScores(
+        version=f"v{report.get('version', 1)}",
+        precision=metrics.get("precision"),
+        recall=metrics.get("recall"),
+        f1=metrics.get("f1"),
+        false_positive_rate=metrics.get("false_positive_rate"),
+    )

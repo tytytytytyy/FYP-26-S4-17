@@ -10,6 +10,7 @@ export const CUSTOMER_NAV = [
       { path: '/dashboard', label: 'Dashboard', owner: 'Jerome' },
       { path: '/alerts', label: 'Alert Queue', owner: 'Jerome / Mahalakshmi' },
       { path: '/alerts/history', label: 'Alert History', owner: 'Mahalakshmi' },
+      { path: '/alerts/mine', label: 'My Triage History', owner: 'Mahalakshmi', roles: ['owner', 'soc_manager', 'senior_analyst', 'analyst'] },
       { path: '/escalated', label: 'Escalated to Me', owner: 'Mahalakshmi', roles: ['owner', 'soc_manager', 'senior_analyst'] },
     ],
   },
@@ -18,8 +19,8 @@ export const CUSTOMER_NAV = [
     items: [
       { path: '/sensors', label: 'Sensors', owner: 'Leika', roles: ['owner', 'it_admin'] },
       { path: '/whitelist', label: 'Whitelist', owner: 'Mahalakshmi' },
-      { path: '/rules', label: 'Detection Rules', owner: 'Leika', roles: ['owner', 'senior_analyst'] },
-      { path: '/model', label: 'Model Performance', owner: 'Khalis' },
+      { path: '/rules', label: 'Detection Rules', owner: 'Leika' },
+      { path: '/model', label: 'Model Performance', owner: 'Leika' },
     ],
   },
   {
@@ -49,7 +50,7 @@ export const ML_NAV = [
   {
     heading: 'ML Engineer',
     items: [
-      { path: '/ml/models', label: 'Models and Retraining', owner: 'Khalis' },
+      { path: '/ml/models', label: 'Models and Retraining', owner: 'Leika' },
       { path: '/ml/versions', label: 'Model Versions', owner: 'Khalis' },
       { path: '/ml/dispositions', label: 'Shared Dispositions', owner: 'Khalis' },
       { path: '/ml/categories', label: 'Attack Categories', owner: 'Later sprint' },
