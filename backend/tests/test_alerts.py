@@ -7,6 +7,8 @@ from app import alerting, models
 from app.security import create_access_token, hash_password
 from tests.test_sensors import TestingSession, client, connect, flow, make_user  # noqa: F401
 
+real_get_scorer = alerting.get_scorer  # the autouse fixture below swaps the module's copy
+
 
 @dataclass
 class FakeDetection:
@@ -40,8 +42,7 @@ class FakeScorer:
 @pytest.fixture(autouse=True)
 def fake_scoring(monkeypatch):
     scorer = FakeScorer()
-    monkeypatch.setattr(alerting, "_scorer", scorer)
-    monkeypatch.setattr(alerting, "_scorer_failed", False)
+    monkeypatch.setattr(alerting, "get_scorer", lambda: scorer)
     monkeypatch.setattr(alerting, "session_factory", TestingSession)
     return scorer
 
@@ -122,8 +123,7 @@ def test_scoring_uses_the_workspace_threshold(client, fake_scoring):
 
 
 def test_flows_are_still_accepted_when_no_model_is_trained(client, monkeypatch):
-    monkeypatch.setattr(alerting, "_scorer", None)
-    monkeypatch.setattr(alerting, "_scorer_failed", True)
+    monkeypatch.setattr(alerting, "get_scorer", lambda: None)
     owner, analyst, key, _ = setup_workspace(client)
     send(client, key, 1)
     assert alerts(client, analyst)["total"] == 0
@@ -315,6 +315,46 @@ def test_escalate_needs_a_reason_and_records_it(client):
     assert history[-1]["note"] == "Lateral movement"
 
 
+def test_senior_analyst_can_take_over_and_close_an_escalated_alert(client):
+    analyst, workspace_id, alert_id = one_alert(client)
+    client.post(f"/api/alerts/{alert_id}/assign", json={}, headers=analyst)
+    client.post(f"/api/alerts/{alert_id}/escalate", json={"reason": "Not sure"}, headers=analyst)
+    senior = add_user(workspace_id, "senior_analyst", "sam@a.com", name="Sam")
+    r = client.post(
+        f"/api/alerts/{alert_id}/close",
+        json={"disposition": "False Positive", "reason": "Backup job"},
+        headers=senior,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "Closed" and r.json()["assigned_to"]["name"] == "Sam"
+    history = client.get(f"/api/alerts/{alert_id}/history", headers=senior).json()
+    assert "Took over escalated alert" in [h["action"] for h in history]
+    assert client.get("/api/me/triage-history", headers=senior).json()["total"] == 1
+
+
+def test_soc_manager_can_take_over_an_escalated_alert(client):
+    analyst, workspace_id, alert_id = one_alert(client)
+    client.post(f"/api/alerts/{alert_id}/assign", json={}, headers=analyst)
+    client.post(f"/api/alerts/{alert_id}/escalate", json={"reason": "Not sure"}, headers=analyst)
+    manager = add_user(workspace_id, "soc_manager", "sophie@a.com", name="Sophie")
+    r = client.post(f"/api/alerts/{alert_id}/assign", json={}, headers=manager)
+    assert r.status_code == 200 and r.json()["assigned_to"]["name"] == "Sophie"
+
+
+def test_only_reviewers_can_take_over_and_only_escalated_alerts(client):
+    analyst, workspace_id, alert_id = one_alert(client)
+    client.post(f"/api/alerts/{alert_id}/assign", json={}, headers=analyst)
+    senior = add_user(workspace_id, "senior_analyst", "sam@a.com", name="Sam")
+    colleague = add_user(workspace_id, "analyst", "bo@a.com", name="Bo")
+    close = {"disposition": "False Positive", "reason": "x"}
+    # Not escalated yet: even a Senior Analyst cannot touch someone else's alert.
+    assert client.post(f"/api/alerts/{alert_id}/close", json=close, headers=senior).status_code == 409
+    client.post(f"/api/alerts/{alert_id}/escalate", json={"reason": "Not sure"}, headers=analyst)
+    # Escalated: another analyst still cannot.
+    assert client.post(f"/api/alerts/{alert_id}/close", json=close, headers=colleague).status_code == 409
+    assert client.post(f"/api/alerts/{alert_id}/close", json=close, headers=senior).status_code == 200
+
+
 # ---------- Live push (WebSocket) ----------
 
 
@@ -369,3 +409,57 @@ def test_triage_actions_are_pushed_as_alert_updated(client):
         closed = ws.receive_json()
         assert closed["data"]["status"] == "Closed"
         assert closed["data"]["disposition"] == "True Positive"
+
+
+# ---------- Model reload (a retrain replaces the files in ml/models) ----------
+
+
+def test_scorer_is_reloaded_when_the_model_files_change(tmp_path, monkeypatch):
+    import os
+
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "ml_models_dir", str(tmp_path))
+    monkeypatch.setattr(alerting, "_scorer", None)
+    monkeypatch.setattr(alerting, "_loaded_version", alerting._UNSET)
+    loads = []
+    monkeypatch.setattr(alerting, "_load_scorer", lambda d: loads.append(d) or f"scorer {len(loads)}")
+
+    # No model files yet: no scorer, and asking again does not retry the load.
+    assert real_get_scorer() is None
+    assert real_get_scorer() is None
+    assert loads == []
+
+    # The models appear (first training run): they are picked up without a restart.
+    classifier, detector = tmp_path / "classifier.joblib", tmp_path / "anomaly_detector.joblib"
+    classifier.write_bytes(b"v1")
+    detector.write_bytes(b"v1")
+    assert real_get_scorer() == "scorer 1"
+    assert real_get_scorer() == "scorer 1"  # unchanged files: no second load
+    assert len(loads) == 1
+
+    # A retrain rewrites a file: the next call loads the new model.
+    classifier.write_bytes(b"v2 bigger")
+    os.utime(classifier, ns=(10**18, 10**18))
+    assert real_get_scorer() == "scorer 2"
+    assert len(loads) == 2
+
+
+def test_a_broken_model_file_is_not_retried_until_it_changes(tmp_path, monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "ml_models_dir", str(tmp_path))
+    monkeypatch.setattr(alerting, "_scorer", None)
+    monkeypatch.setattr(alerting, "_loaded_version", alerting._UNSET)
+    attempts = []
+
+    def broken(models_dir):
+        attempts.append(1)
+        raise ValueError("not a model")
+
+    monkeypatch.setattr(alerting, "_load_scorer", broken)
+    (tmp_path / "classifier.joblib").write_bytes(b"junk")
+    (tmp_path / "anomaly_detector.joblib").write_bytes(b"junk")
+    assert real_get_scorer() is None
+    assert real_get_scorer() is None
+    assert len(attempts) == 1

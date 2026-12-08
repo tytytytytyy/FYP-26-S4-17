@@ -3,6 +3,7 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { api } from '../api.js'
 import { getRole } from '../auth.js'
 import { canOpen, navFor } from '../nav.js'
+import FeedbackDialog from './FeedbackDialog.jsx'
 import LogoutDialog from './LogoutDialog.jsx'
 import Logo from './Logo.jsx'
 
@@ -26,6 +27,7 @@ export default function AppLayout() {
   const groups = navFor(role)
   const [me, setMe] = useState(null)
   const [confirmLogout, setConfirmLogout] = useState(false)
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
 
   // GET /api/me gives the trial end date. It may not be merged yet, so failure is fine.
   useEffect(() => {
@@ -73,9 +75,9 @@ export default function AppLayout() {
 
         <div className="sidebar-bottom">
           {role !== 'admin' && role !== 'ml_engineer' && (
-            <NavLink to="/feedback" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
+            <button type="button" className="nav-link" onClick={() => setFeedbackOpen(true)}>
               Send Feedback
-            </NavLink>
+            </button>
           )}
           <NavLink to="/profile" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
             Profile
@@ -91,6 +93,7 @@ export default function AppLayout() {
       </div>
 
       {confirmLogout && <LogoutDialog onCancel={() => setConfirmLogout(false)} />}
+      {feedbackOpen && <FeedbackDialog onClose={() => setFeedbackOpen(false)} />}
     </div>
   )
 }

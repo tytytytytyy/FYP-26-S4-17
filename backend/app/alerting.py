@@ -1,8 +1,8 @@
 """Turns saved flows into alerts and tells the open dashboards (package D).
 
 POST /api/flows saves the flows and answers 202 straight away. `score_new_flows` then runs as a
-background task: it scores the flows with Khalis's AlertScorer, saves an Alert for each detection
-and pushes `alert.created` over the WebSocket.
+background task: it checks the flows against the workspace's custom rules, scores the rest with
+Khalis's AlertScorer, saves an Alert for each detection and pushes `alert.created` over the WebSocket.
 """
 
 import logging
@@ -10,7 +10,6 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import pandas as pd
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -20,7 +19,8 @@ from app.config import settings
 from app.db import SessionLocal
 from app.hub import hub
 from app.mitre import mitre_for
-from app.schemas import Alert, AlertStatus, Flow, UserRef
+from app.rules import rule_matches
+from app.schemas import Alert, AlertStatus, DetectionType, Flow, UserRef
 
 log = logging.getLogger(__name__)
 
@@ -28,31 +28,54 @@ log = logging.getLogger(__name__)
 session_factory = SessionLocal
 
 _scorer: Any = None
-_scorer_failed = False
+_UNSET = object()
+_loaded_version: Any = _UNSET  # which model files _scorer was loaded from
+
+
+def _model_version(models_dir: Path) -> tuple | None:
+    """A fingerprint of the two model files, or None while they are missing.
+
+    Khalis's retraining replaces these files, so a changed fingerprint means a new model.
+    """
+    try:
+        files = (models_dir / "classifier.joblib", models_dir / "anomaly_detector.joblib")
+        return tuple((f.stat().st_mtime_ns, f.stat().st_size) for f in files)
+    except OSError:
+        return None
+
+
+def _load_scorer(models_dir: Path) -> Any:
+    ml_code = str(Path(settings.ml_code_dir).resolve())
+    if ml_code not in sys.path:
+        sys.path.insert(0, ml_code)
+    from ids_ml.alert_scorer import AlertScorer
+
+    return AlertScorer.load(models_dir / "classifier.joblib", models_dir / "anomaly_detector.joblib")
 
 
 def get_scorer() -> Any | None:
-    """The AlertScorer, loaded once. None when the models have not been trained yet.
+    """The AlertScorer, or None when the models have not been trained yet.
 
-    A missing model must not break flow ingest: flows are still saved, they just raise no alerts
-    until `python -m ids_ml.train` has written the models (see the README).
+    The model files are checked on every call (two cheap file lookups). If they changed, for
+    example after a retrain, the new model is loaded, so the backend never needs a restart.
+    A missing or broken model must not break flow ingest: flows are still saved, they just raise
+    no alerts until `python -m ids_ml.train` has written working models (see the README).
     """
-    global _scorer, _scorer_failed
-    if _scorer is not None or _scorer_failed:
-        return _scorer
+    global _scorer, _loaded_version
+    models_dir = Path(settings.ml_models_dir)
+    version = _model_version(models_dir)
+    if version == _loaded_version:
+        return _scorer  # same files as last time (or still missing / still broken)
+    _loaded_version = version
+    if version is None:
+        _scorer = None
+        log.warning("No trained models in %s, no alerts will be raised", models_dir)
+        return None
     try:
-        ml_code = str(Path(settings.ml_code_dir).resolve())
-        if ml_code not in sys.path:
-            sys.path.insert(0, ml_code)
-        from ids_ml.alert_scorer import AlertScorer
-
-        models_dir = Path(settings.ml_models_dir)
-        _scorer = AlertScorer.load(
-            models_dir / "classifier.joblib", models_dir / "anomaly_detector.joblib"
-        )
+        _scorer = _load_scorer(models_dir)
         log.info("Alert scorer loaded from %s", models_dir)
-    except Exception as err:  # missing files, missing packages, bad model files
-        _scorer_failed = True
+    except Exception as err:  # missing packages, bad model files
+        _scorer = None
         log.warning("Alert scorer not available, no alerts will be raised: %s", err)
     return _scorer
 
@@ -77,6 +100,7 @@ def to_alert_out(alert: models.Alert) -> Alert:
         disposition_reason=alert.disposition_reason,
         closed_at=alert.closed_at,
         sensors=list(alert.sensor_names or []),
+        rule_name=alert.rule_link.rule_name if alert.rule_link else None,
         flow=Flow(**alert.flow.data),
     )
 
@@ -87,11 +111,61 @@ async def push(workspace_id: int, kind: str, alert: models.Alert) -> None:
     await hub.broadcast(workspace_id, message)
 
 
+def rule_alert(
+    db: Session, flow: models.FlowRecord, rule: models.DetectionRule, sensor: str
+) -> models.Alert:
+    """An alert for a flow that matched a custom rule (UC-SU-40). The rule sets severity and category."""
+    mitre = mitre_for(rule.attack_category)
+    alert = models.Alert(
+        workspace_id=flow.workspace_id,
+        flow_pk=flow.id,
+        severity=rule.severity,
+        confidence=1.0,  # the flow met every condition, so there is no doubt to report
+        detection_type=DetectionType.custom_rule.value,
+        attack_category=rule.attack_category,
+        mitre_tactic=mitre.tactic if mitre else None,
+        mitre_technique=mitre.technique if mitre else None,
+        status=AlertStatus.new.value,
+        sensor_names=[sensor],
+    )
+    db.add(alert)
+    db.flush()
+    db.add(models.RuleAlert(alert_id=alert.id, rule_id=rule.id, rule_name=rule.name))
+    db.add(models.AlertEvent(alert_id=alert.id, action="Alert created", note=f"Rule: {rule.name}"))
+    return alert
+
+
+def model_alert(db: Session, flow: models.FlowRecord, detection: Any, sensor: str) -> models.Alert:
+    mitre = mitre_for(detection.attack_category)
+    alert = models.Alert(
+        workspace_id=flow.workspace_id,
+        flow_pk=flow.id,
+        severity=detection.severity,
+        confidence=detection.confidence,
+        detection_type=detection.detection_type,
+        attack_category=detection.attack_category,
+        mitre_tactic=mitre.tactic if mitre else None,
+        mitre_technique=mitre.technique if mitre else None,
+        status=AlertStatus.new.value,
+        sensor_names=[sensor],
+    )
+    db.add(alert)
+    db.flush()
+    db.add(models.AlertEvent(alert_id=alert.id, action="Alert created"))
+    return alert
+
+
 def create_alerts(db: Session, flow_pks: list[int]) -> list[models.Alert]:
-    """Scores the flows and saves one Alert per detection. Returns the new alerts."""
-    scorer = get_scorer()
-    if scorer is None or not flow_pks:
+    """Checks the flows against custom rules, scores the rest and saves one Alert per detection.
+
+    A flow that matches an active rule gets the rule's alert, because the owner set that rule on
+    purpose. The other flows go to the model. Rules still work while the model files are missing.
+    """
+    if not flow_pks:
         return []
+    scorer = get_scorer()
+    import pandas as pd  # only needed once there is a model to score with
+
     flows = list(db.scalars(select(models.FlowRecord).where(models.FlowRecord.id.in_(flow_pks))))
     already = set(
         db.scalars(select(models.Alert.flow_pk).where(models.Alert.flow_pk.in_(flow_pks)))
@@ -113,36 +187,46 @@ def create_alerts(db: Session, flow_pks: list[int]) -> list[models.Alert]:
         )
     }
 
+    def sensor_name(flow: models.FlowRecord) -> str:
+        return sensors.get(flow.sensor_id, "Unknown sensor")
+
     created: list[models.Alert] = []
-    # The threshold is per workspace (UC-SU-44), so each workspace is scored on its own.
+    # Rules and the threshold (UC-SU-44) are per workspace, so each workspace is handled on its own.
     for workspace_id, workspace in workspaces.items():
         mine = [f for f in flows if f.workspace_id == workspace_id]
-        features = pd.DataFrame([f.data.get("features", {}) for f in mine])
+        rules = list(
+            db.scalars(
+                select(models.DetectionRule)
+                .where(
+                    models.DetectionRule.workspace_id == workspace_id,
+                    models.DetectionRule.is_active.is_(True),
+                )
+                .order_by(models.DetectionRule.id)
+            )
+        )
+        to_score = []
+        for flow in mine:
+            # The oldest matching rule wins, so the same flow always gets the same rule.
+            rule = next((r for r in rules if rule_matches(r, flow.data)), None)
+            if rule is not None:
+                created.append(rule_alert(db, flow, rule, sensor_name(flow)))
+            else:
+                to_score.append(flow)
+
+        if scorer is None or not to_score:
+            continue
+        features = pd.DataFrame([f.data.get("features", {}) for f in to_score])
         try:
             detections = scorer.score_features(features, workspace.min_confidence)
         except Exception as err:  # e.g. a flow without the model's feature columns
-            log.warning("Could not score %d flows for workspace %s: %s", len(mine), workspace_id, err)
-            continue
-        for flow, detection in zip(mine, detections):
-            if detection is None:
-                continue
-            mitre = mitre_for(detection.attack_category)
-            alert = models.Alert(
-                workspace_id=workspace_id,
-                flow_pk=flow.id,
-                severity=detection.severity,
-                confidence=detection.confidence,
-                detection_type=detection.detection_type,
-                attack_category=detection.attack_category,
-                mitre_tactic=mitre.tactic if mitre else None,
-                mitre_technique=mitre.technique if mitre else None,
-                status=AlertStatus.new.value,
-                sensor_names=[sensors.get(flow.sensor_id, "Unknown sensor")],
+            log.warning(
+                "Could not score %d flows for workspace %s: %s", len(to_score), workspace_id, err
             )
-            db.add(alert)
-            db.flush()
-            db.add(models.AlertEvent(alert_id=alert.id, action="Alert created"))
-            created.append(alert)
+            continue
+        for flow, detection in zip(to_score, detections):
+            if detection is not None:
+                created.append(model_alert(db, flow, detection, sensor_name(flow)))
+
     db.commit()
     for alert in created:
         db.refresh(alert)
