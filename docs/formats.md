@@ -145,6 +145,7 @@ Owners and dates match the Taiga Sprint 4 stories (both scripts).
 | GET `/api/dashboard/summary` | Counts by severity, attack category and status for the charts | UC-SU-14 | Jerome |
 | GET `/api/alerts/export.csv` | Same filters as `GET /api/alerts`, returns a CSV file | UC-SU-19 | Jerome |
 | GET `/api/model/performance` | Precision, recall, F1, false positive rate of the active model | UC-SU-45 | Khalis |
+| GET `/api/model/performance/workspace` | Precision, recall and false positive rate on the workspace's own closed alerts, by week and attack category: `?date_from=&date_to=` | UC-SU-45 | Leika |
 | POST `/api/model/retrain` | Start retraining from TP/BP/FP labels (ML Engineer only). Returns `202` and a run id | UC-ML-14 | Khalis |
 | GET `/api/model/retrain/{run_id}` | How a retraining run is going, and the deploy gate result when it is done (ML Engineer only) | UC-ML-14 | Khalis |
 | GET `/api/model/retrain/preview` | Labels a run would use for `?date_from=&date_to=`, by disposition, and whether a run is in progress (ML Engineer only) | UC-ML-14 | Leika |
@@ -197,6 +198,31 @@ Send the login token in the header `Authorization: Bearer <token>`. Any logged-i
 The four scores are measured on the held-back set. The label counts are 0 until analyst labels are stored.
 `by_category` lists every attack category A to Z, with the number of held-back flows (`flows`) and the share of them that raised an alert (`recall`). Precision and false positive rate per category are not given yet. The list is empty if the report has no per-category scores.
 If no model has been trained yet: `404 {"detail": "No model has been trained yet."}`.
+
+### Model performance on the workspace's own traffic (U-12)
+
+`GET /api/model/performance/workspace?date_from=2026-11-08&date_to=2026-12-07`
+
+Both dates are optional and included; without them it shows the last 30 days (at most 366). Any customer role can call it (staff get `403`). Only alerts raised by the models count, by the day they were raised.
+
+```json
+{
+  "date_from": "2026-11-08", "date_to": "2026-12-07", "model_version": "v1",
+  "closed_alerts": 42,
+  "labels_by_disposition": { "True Positive": 30, "Benign Positive": 4, "False Positive": 8 },
+  "flows_without_alert": 15800,
+  "enough_data": true, "min_closed_alerts": 10,
+  "precision": 0.7143, "recall": 0.9956, "false_positive_rate": 0.0008,
+  "by_week": [{ "week_start": "2026-11-08", "closed_alerts": 6, "precision": 0.6667, "recall": 0.9956, "false_positive_rate": 0.0011 }],
+  "by_category": [{ "category": "DDoS", "labels": 20, "precision": 0.9, "recall": 0.9994, "false_positive_rate": 0.0001 }]
+}
+```
+
+- `precision` is the share of closed alerts marked True Positive.
+- `false_positive_rate` is False Positive and Benign Positive alerts out of those alerts plus the flows that raised no alert (Benign Positive counts as not a threat, as in retraining).
+- `recall` cannot come from closed alerts (missed attacks never become alerts), so it is the held-back recall of the model version that was live (section 7). It is `null` for `Unknown (anomaly)` and before a model is trained.
+- `by_week` goes in 7-day steps from `date_from`. A score is `null` when there is nothing to divide by.
+- `enough_data` is `false` below 10 closed alerts: the page shows "Not enough labelled alerts yet to show performance".
 
 ## 8. Retrain the model (backend to dashboard)
 

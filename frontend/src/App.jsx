@@ -9,6 +9,7 @@ import ConnectSensorPage from './pages/ConnectSensorPage.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import Locked from './pages/Locked.jsx'
 import Login from './pages/Login.jsx'
+import ModelPerformancePage from './pages/ModelPerformancePage.jsx'
 import ModelsRetrainingPage from './pages/ModelsRetrainingPage.jsx'
 import Placeholder from './pages/Placeholder.jsx'
 import Profile from './pages/Profile.jsx'
@@ -23,6 +24,7 @@ import VerifyEmail from './pages/VerifyEmail.jsx'
 const PAGES = {
   '/dashboard': <Dashboard />,
   '/sensors': <SensorsPage />,
+  '/model': <ModelPerformancePage />,
   '/ml/models': <ModelsRetrainingPage />,
   '/rules': <RulesPage />,
   '/admin/feedback': <AdminFeedback />,

@@ -13,6 +13,7 @@ from app.routers.feedback import router as feedback_router
 from app.routers.ingest import router as ingest_router
 from app.routers.me import router as me_router
 from app.routers.model import router as model_router
+from app.routers.performance import router as performance_router
 from app.routers.rules import router as rules_router
 from app.routers.sensors import router as sensors_router
 from app.routers.thresholds import router as thresholds_router
@@ -33,6 +34,7 @@ app.include_router(auth_router)
 app.include_router(me_router)
 app.include_router(admin_router)
 app.include_router(model_router)
+app.include_router(performance_router)
 app.include_router(ingest_router)
 app.include_router(sensors_router)
 app.include_router(rules_router)
