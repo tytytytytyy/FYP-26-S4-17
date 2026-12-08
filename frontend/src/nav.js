@@ -20,7 +20,7 @@ export const CUSTOMER_NAV = [
       { path: '/sensors', label: 'Sensors', owner: 'Leika', roles: ['owner', 'it_admin'] },
       { path: '/whitelist', label: 'Whitelist', owner: 'Mahalakshmi' },
       { path: '/rules', label: 'Detection Rules', owner: 'Leika' },
-      { path: '/model', label: 'Model Performance', owner: 'Khalis' },
+      { path: '/model', label: 'Model Performance', owner: 'Leika' },
     ],
   },
   {
@@ -50,7 +50,7 @@ export const ML_NAV = [
   {
     heading: 'ML Engineer',
     items: [
-      { path: '/ml/models', label: 'Models and Retraining', owner: 'Khalis' },
+      { path: '/ml/models', label: 'Models and Retraining', owner: 'Leika' },
       { path: '/ml/versions', label: 'Model Versions', owner: 'Khalis' },
       { path: '/ml/dispositions', label: 'Shared Dispositions', owner: 'Khalis' },
       { path: '/ml/categories', label: 'Attack Categories', owner: 'Later sprint' },
