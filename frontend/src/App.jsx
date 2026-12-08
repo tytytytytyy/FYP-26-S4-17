@@ -12,6 +12,7 @@ import Login from './pages/Login.jsx'
 import ModelPerformancePage from './pages/ModelPerformancePage.jsx'
 import ModelsRetrainingPage from './pages/ModelsRetrainingPage.jsx'
 import Placeholder from './pages/Placeholder.jsx'
+import Profile from './pages/Profile.jsx'
 import { ForgotPassword, ResetPassword } from './pages/ResetPassword.jsx'
 import RulesPage from './pages/RulesPage.jsx'
 import SensorDetailsPage from './pages/SensorDetailsPage.jsx'
@@ -60,7 +61,7 @@ export default function App() {
         ))}
         <Route path="/sensors/connect" element={<Gate item={SENSORS} page={<ConnectSensorPage />} />} />
         <Route path="/sensors/:id" element={<Gate item={SENSORS} page={<SensorDetailsPage />} />} />
-        <Route path="/profile" element={<Placeholder />} />
+        <Route path="/profile" element={<Profile />} />
       </Route>
 
       <Route path="*" element={<Home />} />

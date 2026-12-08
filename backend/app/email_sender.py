@@ -14,3 +14,8 @@ def send_reset_email(email: str, token: str) -> None:
 
 def send_password_changed_email(email: str) -> None:
     print(f"[email to {email}] Your password was changed. Not you? Reset it: {FRONTEND_URL}/forgot-password")
+
+
+def send_staff_invite_email(email: str, token: str) -> None:
+    link = f"{FRONTEND_URL}/reset-password?token={token}"
+    print(f"[email to {email}] You have a Vigil staff account. Set your password (24 hours): {link}")

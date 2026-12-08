@@ -34,6 +34,7 @@ cd backend
 python -m venv .venv
 # Windows: .venv\Scripts\activate    Mac/Linux: source .venv/bin/activate
 pip install -r requirements.txt
+python -m app.init_db   # creates the tables, run once
 uvicorn app.main:app --reload
 # open http://localhost:8000/docs
 
@@ -53,4 +54,4 @@ Copy `.env.example` to `.env` before running. Never commit `.env`.
 3. CI (GitHub Actions) must pass, and one teammate must approve.
 4. Move the Taiga story to Ready for test. The reviewer moves it to Done.
 
-Nobody pushes straight to `main`, and nobody approves their own pull request.python -m app.init_db
+Nobody pushes straight to `main`, and nobody approves their own pull request.
