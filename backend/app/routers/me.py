@@ -47,3 +47,11 @@ def change_password(
     send_password_changed_email(user.email)
     # A fresh token, so this device stays logged in.
     return LoginResponse(access_token=create_access_token(user), role=user.role)
+
+
+@router.post("/refresh")
+def refresh_token(user: User = Depends(get_current_user)) -> LoginResponse:
+    """Swaps a still-valid token for a fresh 30-minute one (NFR-S3: log out after 30 minutes
+    without activity). The frontend calls this in the background while the user is active.
+    Expired, logged-out, reset and suspended tokens are refused by get_current_user."""
+    return LoginResponse(access_token=create_access_token(user), role=user.role)
