@@ -1,5 +1,6 @@
 // Keeps the login token in the browser. Each token lasts 30 minutes; api.js swaps it for a fresh
-// one while the user is active, so the session only ends after 30 minutes without activity.const TOKEN_KEY = 'vigil_token'
+// one while the user is active, so the session only ends after 30 minutes without activity.
+const TOKEN_KEY = 'vigil_token'
 const ROLE_KEY = 'vigil_role'
 
 export const ROLE_NAMES = {
