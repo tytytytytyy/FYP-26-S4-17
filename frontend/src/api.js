@@ -1,5 +1,4 @@
-import { clearSession, getToken } from './auth.js'
-
+import { clearSession, getToken, saveSession, tokenIssuedAt } from './auth.js'
 // Backend address. Set VITE_API_URL in frontend/.env to change it (for example when deployed).
 export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
@@ -108,4 +107,55 @@ export async function downloadAlertsCsv(filters = {}) {
   link.click()
   link.remove()
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
+
+
+// ---------- Session renewal (NFR-S3: log out after 30 minutes without activity) ----------
+// Each login token lasts 30 minutes. While the user clicks, types, moves the mouse or scrolls,
+// the token is swapped for a fresh one in the background, so the 30 minutes count from the
+// last activity instead of from login. Live alerts and dashboard polling do not count as
+// activity, so a dashboard left open with nobody there still logs out.
+const RENEW_AFTER_MS = 2 * 60 * 1000 // renew once the token is over 2 minutes old
+const CHECK_EVERY_MS = 10 * 1000 // look at most once every 10 seconds
+const ACTIVITY_EVENTS = ['click', 'keydown', 'mousemove', 'scroll']
+
+export function keepSessionAlive() {
+  let lastCheck = 0
+  let renewing = false
+
+  async function renew(token) {
+    renewing = true
+    try {
+      // Plain fetch, not api(): a failed renewal must not redirect. If the session really
+      // ended, the next normal request sends the user to log in.
+      const res = await fetch(`${API_URL}/api/me/refresh`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      // Only keep the new token if nobody logged out or in again while we waited.
+      if (res.ok && getToken() === token) {
+        const data = await res.json()
+        saveSession(data.access_token, data.role)
+      }
+    } catch {
+      // Server unreachable: try again on the next activity.
+    } finally {
+      renewing = false
+    }
+  }
+
+  function onActivity() {
+    const now = Date.now()
+    if (renewing || now - lastCheck < CHECK_EVERY_MS) return
+    lastCheck = now
+    const token = getToken() // null when logged out or already expired: nothing to renew
+    if (!token) return
+    const issuedAt = tokenIssuedAt(token)
+    if (issuedAt !== null && now - issuedAt >= RENEW_AFTER_MS) renew(token)
+  }
+
+  // capture: true also catches scrolling inside panels, since scroll events do not bubble.
+  ACTIVITY_EVENTS.forEach((event) =>
+    window.addEventListener(event, onActivity, { capture: true, passive: true }),
+  )
 }

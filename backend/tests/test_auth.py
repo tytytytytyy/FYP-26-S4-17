@@ -1,4 +1,5 @@
 import bcrypt
+import jwt
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select, update
@@ -8,7 +9,8 @@ from sqlalchemy.pool import StaticPool
 from app import models  # (also loads the tables so create_all knows them)
 from app.db import Base, get_db
 from app.main import app
-from app.security import PREHASH_PREFIX
+from app.config import settings
+from app.security import ALGORITHM, PREHASH_PREFIX
 
 # CI has no PostgreSQL, so tests use a throwaway SQLite database in memory.
 engine = create_engine(
@@ -300,3 +302,33 @@ def test_change_password_same_as_old_is_400(client):
     body = {"current_password": "password123", "new_password": "password123"}
     r = client.post("/api/me/password", json=body, headers=auth(login_token(client)))
     assert r.status_code == 400
+
+
+# ---------- Session renewal (NFR-S3: log out after 30 minutes without activity) ----------
+
+
+def test_refresh_gives_a_working_token(client):
+    signup_and_verify(client)
+    r = client.post("/api/me/refresh", headers=auth(login_token(client)))
+    assert r.status_code == 200
+    assert r.json()["role"] == "owner"
+    assert client.get("/api/me", headers=auth(r.json()["access_token"])).status_code == 200
+
+
+def test_refresh_needs_login(client):
+    assert client.post("/api/me/refresh").status_code == 401
+
+
+def test_refresh_after_logout_is_401(client):
+    signup_and_verify(client)
+    token = login_token(client)
+    assert client.post("/api/auth/logout", headers=auth(token)).status_code == 204
+    assert client.post("/api/me/refresh", headers=auth(token)).status_code == 401
+
+
+def test_expired_token_cannot_be_refreshed(client):
+    signup_and_verify(client)
+    payload = jwt.decode(login_token(client), settings.jwt_secret, algorithms=[ALGORITHM])
+    payload["exp"] = payload["iat"] - 1
+    expired = jwt.encode(payload, settings.jwt_secret, algorithm=ALGORITHM)
+    assert client.post("/api/me/refresh", headers=auth(expired)).status_code == 401
