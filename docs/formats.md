@@ -128,6 +128,7 @@ Owners and dates match the Taiga Sprint 4 stories (both scripts).
 | POST `/api/sensors/heartbeat` | Heartbeat (section 2) | UC-SU-27 | Leika |
 | GET, PUT `/api/settings/thresholds` | Workspace alert threshold. GET returns `{min_confidence, allowed_min, allowed_max, default}` (any member); PUT `{min_confidence}` (owner and SOC Manager), outside the global range: `422` | UC-SU-44 | Leika |
 | POST `/api/settings/thresholds/reset` | Back to the global default (owner and SOC Manager) | UC-SU-44 | Leika |
+| GET, PUT `/api/settings/model-improvement` | Share labelled alerts for retraining. GET returns `{share, consented_at}`; PUT `{share, agreed}`, turning on without `agreed: true`: `422`. Owner only. Sign-up (`POST /api/auth/trial`) takes optional `share_for_model_improvement` (default false) | UC-SU-51, UC-UU-02 | Leika |
 | GET `/api/rules`, `/api/rules/{id}` | Custom detection rules `{id, name, description, conditions, match, severity, attack_category, is_active, alerts_triggered, created_by, created_at, updated_at}`. Any member can view | UC-SU-41 | Leika |
 | POST `/api/rules`; PUT, DELETE `/api/rules/{id}` | Create, edit (incl. `is_active`) or delete a rule. Owner and SOC Manager only (others get `403`). Name already used: `409`. Each condition is `{field, operator, value, value_to}`; `match` is `all` (AND) or `any` (OR) | UC-SU-40, 42, 43 | Leika |
 | GET `/api/alerts` | Queue: `?status=&severity=&detection_type=&q=&sort=-created_at&page=` | UC-SU-08 to 11 | Mahalakshmi |
