@@ -1,6 +1,7 @@
 """Sensor agent (package B). Start here.
 
     python sensor.py --fake     made-up flows, works on Windows (no capture)
+    python sensor.py --fake --attacks   same, but 1 in 6 flows is a real attack, so alerts appear
     sudo python sensor.py       live capture on SENSOR_INTERFACE (Ubuntu only)
 
 What it does, in a loop:
@@ -89,7 +90,12 @@ def run(flow_queue: queue.Queue, client: BackendClient, buffer: DiskBuffer, stop
 def main() -> None:
     parser = argparse.ArgumentParser(description="HITL IDS sensor agent")
     parser.add_argument("--fake", action="store_true", help="send made-up flows, no capture")
+    parser.add_argument(
+        "--attacks", action="store_true", help="with --fake, make about 1 in 6 flows a real attack"
+    )
     args = parser.parse_args()
+    if args.attacks and not args.fake:
+        parser.error("--attacks only works together with --fake")
 
     if not config.SENSOR_KEY:
         print("Warning: SENSOR_KEY is empty. Put it in sensor/.env (see .env.example).")
@@ -98,7 +104,7 @@ def main() -> None:
     if args.fake:
         from fake_flows import start_fake_flows
 
-        stop_source = start_fake_flows(flow_queue)
+        stop_source = start_fake_flows(flow_queue, attack_share=1 / 6 if args.attacks else 0.0)
     else:
         from capture import start_live_capture
 
