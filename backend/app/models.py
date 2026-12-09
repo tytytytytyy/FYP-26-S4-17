@@ -234,3 +234,21 @@ class Feedback(Base):
 
     user: Mapped[User | None] = relationship(foreign_keys=[user_id])
     workspace: Mapped[Workspace | None] = relationship()
+
+
+class ModelImprovementConsent(Base):
+    """Each time an Owner turns label sharing on or off (UC-SU-51), kept as the PDPA consent record.
+
+    Workspace.model_improvement_opt_in holds the current choice; the latest "on" row gives the
+    date of consent. A new table, so `python -m app.init_db` adds it to an existing database.
+    """
+
+    __tablename__ = "model_improvement_consents"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    opted_in: Mapped[bool] = mapped_column(Boolean)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
