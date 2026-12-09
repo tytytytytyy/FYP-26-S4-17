@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import audit
+from app.consent import record_choice
 from app.db import get_db
 from app.email_sender import send_reset_email, send_verify_email
 from app.models import AuthToken, User, Workspace
@@ -90,6 +91,8 @@ def start_trial(body: TrialSignup, db: Session = Depends(get_db)) -> Me:
     )
     db.add_all([workspace, user])
     db.flush()  # gives the user an id before we create the token
+    if body.share_for_model_improvement:
+        record_choice(db, workspace, user, True)
     raw = new_token(db, user, "verify", VERIFY_HOURS)
     db.commit()
 

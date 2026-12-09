@@ -28,6 +28,7 @@ import SensorsPage from './pages/SensorsPage.jsx'
 import SignUp from './pages/SignUp.jsx'
 import TriageHistory from './pages/TriageHistory.jsx'
 import VerifyEmail from './pages/VerifyEmail.jsx'
+import WorkspaceSettings from './pages/WorkspaceSettings.jsx'
 
 // Built pages. Add yours here with its path from nav.js; anything not listed shows a placeholder.
 const PAGES = {
@@ -40,6 +41,7 @@ const PAGES = {
   '/model': <ModelPerformancePage />,
   '/ml/models': <ModelsRetrainingPage />,
   '/rules': <RulesPage />,
+  '/settings': <WorkspaceSettings />,
   '/admin/feedback': <AdminFeedback />,
   '/admin/users': <AdminUsers />,
   '/admin/staff/new': <CreateStaff />,

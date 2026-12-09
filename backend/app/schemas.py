@@ -261,6 +261,22 @@ class ThresholdSettings(Thresholds):
     default: float = Field(description="Global default, used by Reset to Default")
 
 
+class ModelImprovementUpdate(BaseModel):
+    """PUT /api/settings/model-improvement (UC-SU-51)."""
+
+    share: bool = Field(description="Include this workspace's labelled alerts in future retraining")
+    agreed: bool = Field(
+        default=False, description="The Owner clicked I Agree; required to turn sharing on"
+    )
+
+
+class ModelImprovementSettings(BaseModel):
+    share: bool
+    consented_at: datetime | None = Field(
+        description="When sharing was last turned on; empty while sharing is off"
+    )
+
+
 # ---------- Detection rules ----------
 
 
@@ -366,6 +382,8 @@ class TrialSignup(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
+    # UC-UU-02 S-1 step 5: optional, unticked by default.
+    share_for_model_improvement: bool = False
 
 
 class LoginRequest(BaseModel):
