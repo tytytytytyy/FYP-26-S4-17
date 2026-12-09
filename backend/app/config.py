@@ -1,3 +1,6 @@
+import secrets
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,3 +21,21 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+# "change-me" is public in .env.example, so anyone could sign their own login token with it.
+# Without a real JWT_SECRET in .env, a random one is made once and kept in backend/.jwt_secret
+# (ignored by git), so logins survive restarts and every machine has its own secret.
+SECRET_FILE = Path(__file__).resolve().parent.parent / ".jwt_secret"
+
+
+def local_secret() -> str:
+    if SECRET_FILE.exists():
+        return SECRET_FILE.read_text().strip()
+    secret = secrets.token_urlsafe(32)
+    SECRET_FILE.write_text(secret)
+    return secret
+
+
+if settings.jwt_secret in ("", "change-me"):
+    settings.jwt_secret = local_secret()

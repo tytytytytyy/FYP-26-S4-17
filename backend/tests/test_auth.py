@@ -9,6 +9,7 @@ from sqlalchemy.pool import StaticPool
 from app import models  # (also loads the tables so create_all knows them)
 from app.db import Base, get_db
 from app.main import app
+from app.routers import auth as auth_routes
 from app.config import settings
 from app.security import ALGORITHM, PREHASH_PREFIX
 
@@ -332,3 +333,24 @@ def test_expired_token_cannot_be_refreshed(client):
     payload["exp"] = payload["iat"] - 1
     expired = jwt.encode(payload, settings.jwt_secret, algorithm=ALGORITHM)
     assert client.post("/api/me/refresh", headers=auth(expired)).status_code == 401
+
+
+# ---------- Login secrets and timing ----------
+
+
+def test_jwt_secret_is_never_the_public_default():
+    # "change-me" is in .env.example on GitHub, so tokens signed with it could be forged.
+    assert settings.jwt_secret not in ("", "change-me")
+
+
+def test_unknown_email_still_checks_a_password(client, monkeypatch):
+    # Without this, a wrong email answers much faster than a wrong password,
+    # which tells an attacker which emails have accounts.
+    checked = []
+    real_verify = auth_routes.verify_password
+    monkeypatch.setattr(
+        auth_routes, "verify_password", lambda pw, hashed: checked.append(hashed) or real_verify(pw, hashed)
+    )
+    body = {"email": "nobody@example.com", "password": "password123"}
+    assert client.post("/api/auth/login", json=body).status_code == 401
+    assert checked == [auth_routes.DUMMY_HASH]

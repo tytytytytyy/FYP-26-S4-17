@@ -99,6 +99,9 @@ def start_trial(body: TrialSignup, db: Session = Depends(get_db)) -> Me:
     send_verify_email(email, raw)
     return to_me(user)
 
+# Checked against when the email is unknown, so a wrong email takes as long as a wrong password
+# and the login page cannot be used to find out which emails have accounts.
+DUMMY_HASH = hash_password("not-a-real-password")
 LOCK_AFTER = 5
 LOCK_MINUTES = 15
 
@@ -132,6 +135,7 @@ def login(body: LoginRequest, db: Session = Depends(get_db)) -> LoginResponse:
     bad_login = HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
     user = db.scalar(select(User).where(User.email == body.email.lower()))
     if user is None:
+        verify_password(body.password, DUMMY_HASH)
         raise bad_login
 
     now = datetime.now(UTC)
