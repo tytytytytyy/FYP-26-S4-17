@@ -304,6 +304,11 @@ python sensor.py --fake --attacks
 - **Alerts last min** is how many alerts the model raised in the last minute.
 - The small chart under the numbers moves as traffic comes in.
 
+<p align="center">
+  <img src="images/retraining/live-traffic.png" alt="The Live traffic panel on the Dashboard showing Flows / sec 5, Alerts last min 0, a bar chart and the text 1 of 1 sensor online with an Online badge" width="85%"><br>
+  <i>The <b>Live traffic</b> panel while the test sensor runs: about <b>5 flows per second</b> and <b>1 of 1 sensor online</b>. This picture was taken without <code>--attacks</code>, so <b>Alerts last min</b> is 0. With <code>--attacks</code> it goes above 0 after about a minute.</i>
+</p>
+
 > ✅ **Expected:** **Flows / sec** is above 0 within a few seconds. If it still says **No sensor connected** and **0**, the sensor is not running (or was stopped): start it again with the command above. The panel is the same one we show in the live demo, where the traffic comes from real attack recordings instead of made-up flows.
 
 Now open **Alert Queue** and wait about a minute.
