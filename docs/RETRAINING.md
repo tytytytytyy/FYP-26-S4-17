@@ -298,6 +298,14 @@ python sensor.py --fake --attacks
   <i>The <b>Sensors</b> page once the sensor is running: status <b>Online</b>, with a recent <b>Last heartbeat</b>.</i>
 </p>
 
+**Watch the live traffic first.** Click **Dashboard** in the sidebar and look at the **Live traffic** panel on the right. It updates every 5 seconds while your sensor is running:
+
+- **Flows / sec** is how much traffic the sensor is sending right now.
+- **Alerts last min** is how many alerts the model raised in the last minute.
+- The small chart under the numbers moves as traffic comes in.
+
+> ✅ **Expected:** **Flows / sec** is above 0 within a few seconds. If it still says **No sensor connected** and **0**, the sensor is not running (or was stopped): start it again with the command above. The panel is the same one we show in the live demo, where the traffic comes from real attack recordings instead of made-up flows.
+
 Now open **Alert Queue** and wait about a minute.
 
 <p align="center">
@@ -434,6 +442,7 @@ Go to the next alert in the queue and repeat until you have closed 8.
 | *Data folder not found* | Wrong path, or T1 was not started in `backend` | Check Step 2, stop T1, then redo **Step 4** from `cd backend` |
 | `404 No model has been trained yet` | An old `ML_MODELS_DIR` is set in T1 | Remove it (Step 4), restart T1 |
 | `Unauthorized (401)` on the `/docs` page | You are not logged in there | Click **Authorize** on the page first |
+| Dashboard **Live traffic** says **No sensor connected** and Flows / sec is **0** | The sensor is not running, or you already stopped it with Ctrl + C | Start it again: `python sensor.py --fake --attacks` (the panel fills in after a few seconds) |
 | Alert Queue stays empty | The sensor was started without `--attacks`, so it only sends normal-looking traffic | Stop it (Ctrl + C) and run `python sensor.py --fake --attacks` |
 | `unrecognized arguments: --attacks` | Your code is older than the `--attacks` option | `git pull`, then start the sensor again |
 | **Connect Sensor** is blocked | The free trial allows 1 sensor and the workspace already has one | Delete the old sensor (Step 12, last step), then connect again |
