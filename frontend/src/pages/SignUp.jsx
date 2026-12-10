@@ -49,6 +49,7 @@ export default function SignUp() {
   const navigate = useNavigate()
   const [form, setForm] = useState(EMPTY)
   const [agreed, setAgreed] = useState(false)
+  const [share, setShare] = useState(false) // UC-UU-02 S-1 step 5, unticked by default
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -71,6 +72,7 @@ export default function SignUp() {
           name: form.name.trim(),
           email: form.email.trim(),
           password: form.password,
+          share_for_model_improvement: share,
         },
       })
       navigate('/check-email', { state: { email: form.email.trim() } })
@@ -114,6 +116,10 @@ export default function SignUp() {
           </label>
           {errors.terms && <span className="field-error" style={{ fontSize: 12, color: 'var(--danger)' }}>{errors.terms}</span>}
         </div>
+        <label className="check">
+          <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />
+          <span>Optional: share my workspace’s labelled alerts to help improve the detection model. You can change this later in Workspace Settings.</span>
+        </label>
 
         <button className="btn btn-primary btn-wide" type="submit" disabled={busy}>
           {busy ? 'Creating your account…' : 'Create Account'}

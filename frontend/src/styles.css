@@ -473,3 +473,9 @@ h1, h2, h3 { margin: 0; line-height: 1.25; color: var(--text); }
 @media (max-width: 800px) {
   .admin-detail, .staff-grid { grid-template-columns: 1fr; }
 }
+
+/* Workspace Settings (UC-SU-51) */
+.settings-card { max-width: 640px; }
+.settings-lead { margin: 0; font-size: 13px; }
+.settings-points { margin: 0; padding-left: 18px; font-size: 13px; color: var(--text-2); display: grid; gap: 4px; }
+.settings-actions { justify-content: flex-start; }
