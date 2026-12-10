@@ -118,6 +118,8 @@ Then go back to the project folder with the `cd` line from the table above.
 |---|---|
 | `cp .env.example .env` | `copy .env.example .env` |
 
+> ℹ️ **Leave `JWT_SECRET=` empty in `.env`.** The backend makes its own private secret the first time it starts and keeps it in `backend/.jwt_secret` (never commit that file). If you pulled a newer version, you will be logged out once.
+
 3. Start the database (the same on both):
 
 ```
