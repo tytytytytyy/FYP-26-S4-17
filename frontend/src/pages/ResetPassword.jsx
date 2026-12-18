@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api.js'
+import { clearSession } from '../auth.js'
 import AuthLayout from '../components/AuthLayout.jsx'
 import { PASSWORD_HINT, PASSWORD_MAX, PASSWORD_MIN } from '../password.js'
 
@@ -63,6 +64,8 @@ export function ResetPassword() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const token = params.get('token') || ''
+  // Team invites use this page too (formats.md section 11): their link adds &invite=1.
+  const invite = params.get('invite') === '1'
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState('')
@@ -83,7 +86,9 @@ export function ResetPassword() {
     setBusy(true)
     try {
       await api('/api/auth/reset-password', { method: 'POST', body: { token, new_password: password } })
-      navigate('/login?reset=1', { replace: true })
+      // Someone else may be logged in on this browser. Without this, the log in page would open their dashboard.
+      clearSession()
+      navigate(invite ? '/login?invited=1' : '/login?reset=1', { replace: true })
     } catch (err) {
       setBusy(false)
       // 400 = the link was already used, has expired (15 minutes) or is not valid (E-04).
@@ -96,6 +101,22 @@ export function ResetPassword() {
   }
 
   // E-04 Link Expired or Not Valid: no token in the address, or the backend rejected it.
+  if (expired && invite) {
+    return (
+      <AuthLayout>
+        <div className="auth-form">
+          <div>
+            <h2>This invite link has expired or is not valid</h2>
+            <p className="sub">
+              Invite links work once and expire after 24 hours. Ask your Workspace Owner or SOC Manager to resend it.
+            </p>
+          </div>
+          <Link className="btn btn-primary btn-wide" to="/login">Back to log in</Link>
+        </div>
+      </AuthLayout>
+    )
+  }
+
   if (expired) {
     return (
       <AuthLayout>
@@ -119,20 +140,22 @@ export function ResetPassword() {
     <AuthLayout>
       <form className="auth-form" onSubmit={onSubmit} noValidate>
         <div>
-          <h2>Set a new password</h2>
-          <p className="sub">{PASSWORD_HINT} You will be logged out everywhere.</p>
+          <h2>{invite ? 'Set up your account' : 'Set a new password'}</h2>
+          <p className="sub">
+            {invite ? `Choose a password to join your team. ${PASSWORD_HINT}` : `${PASSWORD_HINT} You will be logged out everywhere.`}
+          </p>
         </div>
         {error && <div className="banner banner-error" role="alert">{error}</div>}
         <div className="field">
-          <label htmlFor="password">New password</label>
+          <label htmlFor="password">{invite ? 'Password' : 'New password'}</label>
           <input id="password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
         </div>
         <div className="field">
-          <label htmlFor="confirm">Confirm new password</label>
+          <label htmlFor="confirm">{invite ? 'Confirm password' : 'Confirm new password'}</label>
           <input id="confirm" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
         </div>
         <button className="btn btn-primary btn-wide" type="submit" disabled={busy}>
-          {busy ? 'Saving…' : 'Reset Password'}
+          {busy ? 'Saving…' : invite ? 'Set Password' : 'Reset Password'}
         </button>
       </form>
     </AuthLayout>
