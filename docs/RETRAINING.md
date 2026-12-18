@@ -30,7 +30,7 @@ Open them one at a time as the steps tell you. Keep them open until Step 12.
 |---|---|---|---|
 | **T1** | **Backend** | Runs the server (and does the retraining) | ✅ Until Step 12 |
 | **T2** | **Frontend** | Runs the website | ✅ Until Step 12 |
-| **T3** | **Sensor** | Sends made-up network traffic so alerts appear | ⏹️ Stop it after Step 8 |
+| **T3** | **Sensor** | Sends made-up and real attack traffic so alerts appear | ⏹️ Stop it after Step 8 |
 | **T4** | **Commands** | One-off commands (backup, accounts, database) | ✅ Reuse it |
 
 **You also need two browser windows:** a **normal window** for the customer account and a **Private/Incognito window** for the ML Engineer account. That way you never have to log out and in again.
@@ -112,11 +112,13 @@ Then go back to the project folder with the `cd` line from the table above.
 ## Step 3 · Settings and database *(T4)*
 
 1. **Start Docker Desktop** and wait until it says it is running.
-2. In **T4**, from the project folder:
+2. In **T4**, from the project folder. **Skip this command if you already have a `.env` file**, because it would overwrite it:
 
 | 🍎 Mac | 🪟 Windows |
 |---|---|
 | `cp .env.example .env` | `copy .env.example .env` |
+
+> ℹ️ **Leave `JWT_SECRET=` empty in `.env`.** The backend makes its own private secret the first time it starts and keeps it in `backend/.jwt_secret` (never commit that file). If you pulled a newer version, you will be logged out once.
 
 3. Start the database (the same on both):
 
@@ -189,16 +191,16 @@ Go to **T4** (project folder):
 |---|---|
 | `cp -R ml/models ~/Downloads/ml-models-backup` | `Copy-Item -Recurse ml\models "$HOME\Downloads\ml-models-backup"` |
 
-> ✅ **Expected:** a folder `ml-models-backup` in Downloads with 4 files (`classifier.joblib`, `anomaly_detector.joblib`, `holdout.joblib`, `baseline_metrics.json`) and a `versions` folder.
+> ✅ **Expected:** a folder `ml-models-backup` in Downloads with **3 files** on a fresh checkout: `classifier.joblib`, `anomaly_detector.joblib` and `baseline_metrics.json`. (If you have trained or retrained before, it also holds `holdout.joblib` and a `versions` folder. That is fine.)
 
 > [!NOTE]
-> Three of those files (`classifier.joblib`, `anomaly_detector.joblib` and `baseline_metrics.json`) are tracked by git. If a retrain replaces them, `git status` shows them as modified. **Do not commit them.** To put the originals back: `git checkout -- ml/models`.
+> Those three files are tracked by git. If a retrain replaces them, `git status` shows them as modified. **Do not commit them.** To put the originals back: `git checkout -- ml/models`.
 
 ---
 
 ## Step 7 · Create the ML Engineer account *(T4)*
 
-Staff accounts cannot sign up on the website, so you create one from the terminal.
+Staff accounts cannot sign up on the website. You first make an **Admin** from the terminal, then the Admin creates the **ML Engineer**. (An Admin cannot change their own role, so do not try to turn the Admin into an ML Engineer.)
 
 1. In **T4**, from the project folder, go to `backend` and switch on the virtual environment:
 
@@ -207,18 +209,27 @@ Staff accounts cannot sign up on the website, so you create one from the termina
 | `cd backend` | `cd backend` |
 | `source .venv/bin/activate` | `.venv\Scripts\Activate.ps1` |
 
-2. Create the account (the same on both). It asks for a password **twice** and shows nothing as you type:
+2. Create the Admin (the same on both). It asks for a password **twice** and shows nothing as you type:
 
 ```
-python -m app.create_admin --name "ML Test" --email ml@vigil.dev
+python -m app.create_admin --name "Admin Test" --email admin@vigil.dev
 ```
 
-> ✅ **Expected:** `Admin ml@vigil.dev created.`
+> ✅ **Expected:** `Admin admin@vigil.dev created. Log in at the dashboard.`
 
 3. Go back to the project folder (`cd ..`).
-4. Open a **Private/Incognito window** *(Mac: ⌘ Shift N in Chrome · Windows: Ctrl Shift N)* and go to http://localhost:5173. **Log in** as `ml@vigil.dev`.
-5. Open **User Accounts** in the sidebar, open **your own account** (*View user*), choose **Change role**, pick **ML Engineer**, and enter your password to confirm.
-6. **Log out and log in again.** The sidebar now says **ML ENGINEER** with *Models and Retraining*. Leave this window open.
+4. Open a **Private/Incognito window** *(Mac: ⌘ Shift N in Chrome · Windows: Ctrl Shift N)* and go to http://localhost:5173. **Log in** as `admin@vigil.dev`.
+5. Click **User Accounts** in the sidebar, then **Create Staff Account**. Fill in:
+   - **Full name:** `ML Test`
+   - **Work email:** `ml@vigil.dev`
+   - **Staff role:** **ML Engineer**
+   - **Your password:** the Admin password from step 2
+
+   Click **Create and Send Invite**.
+6. **Emails are not really sent.** The activation link is **printed in T1** (the backend terminal), on a line that starts `[email to ml@vigil.dev] You have a Vigil staff account`. Copy the link. It works for 24 hours.
+7. In the Private window, **log out** of the Admin. Paste the link into the address bar, **set a password** for `ml@vigil.dev`, then **log in** as `ml@vigil.dev`.
+
+> ✅ **Expected:** the sidebar now says **ML ENGINEER** with *Models and Retraining*. Leave this window open.
 
 ---
 
@@ -231,6 +242,9 @@ Retraining learns from alerts that analysts have labelled, so you first need ale
 1. Go to http://localhost:5173/signup and **sign up** with a *different* email (for example `analyst@vigil.dev`).
 2. **Emails are not really sent.** The verify link is **printed in T1** (the backend terminal). Copy it, open it in the browser, then **log in**.
 3. Click **Sensors** in the sidebar, then click **Connect Sensor**. Type a name (for example `Lab VM`) and click **Get Sensor Key**.
+
+> [!NOTE]
+> The free trial allows **1 sensor**. If **Connect Sensor** is blocked because the workspace already has one, delete the old sensor first (see the last step of Step 12 for how), then connect again.
 
 <p align="center">
   <img src="images/retraining/connect-sensor-name.png" alt="The Connect a sensor page with a Sensor name box and a Get Sensor Key button" width="85%"><br>
@@ -268,11 +282,14 @@ BACKEND_URL=http://localhost:8000
 SENSOR_KEY=<paste your key here>
 ```
 
-Start the test sensor. It sends **made-up** traffic, so it works on any laptop:
+Start the test sensor. It sends **made-up** traffic, plus some **real attack flows** from the CIC-IDS2017 dataset so the model has something to alert on. It works on any laptop:
 
 ```
-python sensor.py --fake
+python sensor.py --fake --attacks
 ```
+
+> [!IMPORTANT]
+> You **must** add `--attacks`. Plain `--fake` only sends normal-looking traffic, so **no alerts ever appear**. If you see `unrecognized arguments: --attacks`, your code is older: stop the sensor, run `git pull`, and start it again.
 
 > ✅ **Expected:** the website's **Sensors** page shows your sensor **Online**, and the **Dashboard** shows flows per second.
 
@@ -281,7 +298,20 @@ python sensor.py --fake
   <i>The <b>Sensors</b> page once the sensor is running: status <b>Online</b>, with a recent <b>Last heartbeat</b>.</i>
 </p>
 
-Now open **Alert Queue** and wait a couple of minutes.
+**Watch the live traffic first.** Click **Dashboard** in the sidebar and look at the **Live traffic** panel on the right. It updates every 5 seconds while your sensor is running:
+
+- **Flows / sec** is how much traffic the sensor is sending right now.
+- **Alerts last min** is how many alerts the model raised in the last minute.
+- The small chart under the numbers moves as traffic comes in.
+
+<p align="center">
+  <img src="images/retraining/live-traffic.png" alt="The Live traffic panel on the Dashboard showing Flows / sec 5, Alerts last min 0, a bar chart and the text 1 of 1 sensor online with an Online badge" width="85%"><br>
+  <i>The <b>Live traffic</b> panel while the test sensor runs: about <b>5 flows per second</b> and <b>1 of 1 sensor online</b>. This picture was taken without <code>--attacks</code>, so <b>Alerts last min</b> is 0. With <code>--attacks</code> it goes above 0 after about a minute.</i>
+</p>
+
+> ✅ **Expected:** **Flows / sec** is above 0 within a few seconds. If it still says **No sensor connected** and **0**, the sensor is not running (or was stopped): start it again with the command above. The panel is the same one we show in the live demo, where the traffic comes from real attack recordings instead of made-up flows.
+
+Now open **Alert Queue** and wait about a minute.
 
 <p align="center">
   <img src="images/retraining/alert-queue.png" alt="The Alert Queue page listing open alerts with severity, category, source IP and status" width="85%"><br>
@@ -289,27 +319,27 @@ Now open **Alert Queue** and wait a couple of minutes.
 </p>
 
 > [!NOTE]
-> The test sensor sends random traffic, so **how many alerts you get varies**. You need **at least 8**. If the queue is still empty after about 3 minutes, tell the team before going further. **These flows are made up, so do not judge the model from them.**
+> About 1 flow in 6 is a real attack flow, so alerts should start appearing within a minute and keep coming. You need **at least 8**. If the queue is still empty after about 3 minutes, check that you started the sensor with `--attacks`, then tell the team. **Most of these flows are made up, so do not judge the model from them.**
 
-When you have 8 or more alerts, **stop the sensor**: click T3 and press **Ctrl + C**.
+When you have 8 or more alerts (about 20 is plenty), **stop the sensor**: click T3 and press **Ctrl + C**.
 
 ---
 
-## Step 9 · ✅ Turn on "model improvement" for the workspace *(T4)*
+## Step 9 · ✅ Turn on "model improvement" for the workspace *(normal browser window)*
 
-Only workspaces that **opted in** have their labels used for retraining. There is **no button for this yet**, so you switch it on in the database. In **T4**, from the project folder (the same on both):
+Only workspaces that **opted in** have their labels used for retraining. The opt-in is now a setting that the workspace **Owner** switches on. The account you signed up with in Step 8 is the Owner.
 
-```
-docker compose exec db psql -U hitl -d hitl -c "UPDATE workspaces SET model_improvement_opt_in = true;"
-```
+1. In the **normal browser window**, click **Workspace Settings** in the sidebar.
+2. Tick **Share labelled alerts for model improvement** and click **Save**.
+3. A box asks **Share labelled alerts?** Click **I Agree**.
 
-> ✅ **Expected:** it prints `UPDATE 1` (or a bigger number).
+> ✅ **Expected:** the **Model Improvement** panel shows **On**, with a green message that your workspace's labelled alerts will be included in future retraining.
 
 ---
 
 ## Step 10 · 🏷️ Label at least 8 alerts *(normal browser window)*
 
-Closing an alert with a **disposition** is how you label it. Do this for **8 alerts**, with a **mix of all three**:
+Closing an alert with a **disposition** is how you label it. Do this for **8 alerts**, with a **mix of all three**. **Only label alerts that came from your own sensor.** Older demo alerts (for example ones added by `seed_demo_alerts.py`) have no traffic features, so closing them adds **0 labels**.
 
 | Label | Use it when | Do about |
 |---|---|---|
@@ -378,7 +408,12 @@ Go to the next alert in the queue and repeat until you have closed 8.
 
 **If the result was Passed gate**, restart the backend so it loads the new model: click **T1**, press **Ctrl + C**, then press the **↑ Up arrow** and **Enter** to run `uvicorn app.main:app --reload` again.
 
-**To put the original model back** (any result): Mac `cp -R ~/Downloads/ml-models-backup/. ml/models/` · Windows `Copy-Item -Recurse -Force "$HOME\Downloads\ml-models-backup\*" ml\models\`, then restart T1.
+**To put the original model back** (any result), first **delete the `versions` folder**, then copy the backup over. If you skip the delete, the version list can still say v2 is live after the old files are back. Then restart T1.
+
+| 🍎 Mac | 🪟 Windows |
+|---|---|
+| `rm -rf ml/models/versions` | `Remove-Item -Recurse -Force ml\models\versions` |
+| `cp -R ~/Downloads/ml-models-backup/. ml/models/` | `Copy-Item -Recurse -Force "$HOME\Downloads\ml-models-backup\*" ml\models\` |
 
 **To stop everything:**
 
@@ -406,13 +441,17 @@ Go to the next alert in the queue and repeat until you have closed 8.
 
 | What you see | Why | Fix |
 |---|---|---|
-| Boxes show **0** labels | Opt-in not applied, or alerts closed in another workspace | Redo **Step 9**, refresh the page |
+| Boxes show **0** labels | Opt-in not applied, alerts closed in another workspace, or you closed demo alerts that have no features | Redo **Step 9**, label alerts from your own sensor (Step 10), refresh the page |
 | **Start Retraining** says there are no labels | Same as above (the server stops before training) | Redo **Step 9** and **Step 10** |
 | A *held-back set* or *fingerprint* error | Your CSVs differ from the team's | Redo the **checksum check** in Step 2 |
 | *Data folder not found* | Wrong path, or T1 was not started in `backend` | Check Step 2, stop T1, then redo **Step 4** from `cd backend` |
 | `404 No model has been trained yet` | An old `ML_MODELS_DIR` is set in T1 | Remove it (Step 4), restart T1 |
 | `Unauthorized (401)` on the `/docs` page | You are not logged in there | Click **Authorize** on the page first |
-| Alert Queue stays empty | The made-up traffic raised no alerts | Wait longer, then tell the team |
+| Dashboard **Live traffic** says **No sensor connected** and Flows / sec is **0** | The sensor is not running, or you already stopped it with Ctrl + C | Start it again: `python sensor.py --fake --attacks` (the panel fills in after a few seconds) |
+| Alert Queue stays empty | The sensor was started without `--attacks`, so it only sends normal-looking traffic | Stop it (Ctrl + C) and run `python sensor.py --fake --attacks` |
+| `unrecognized arguments: --attacks` | Your code is older than the `--attacks` option | `git pull`, then start the sensor again |
+| **Connect Sensor** is blocked | The free trial allows 1 sensor and the workspace already has one | Delete the old sensor (Step 12, last step), then connect again |
+| *You cannot change your own role* | An Admin cannot turn their own account into an ML Engineer | Create a separate ML Engineer in Step 7 |
 | `pip` or `npm` fails | Wrong Python or Node version | Check *What you need* |
 | Docker error | Docker Desktop is not open | Open it, wait, run the command again |
 
