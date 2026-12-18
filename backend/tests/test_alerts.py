@@ -1,9 +1,11 @@
 # ruff: noqa: F811  (the client fixture is shared from test_sensors, as test_model_performance does)
+import time
 from dataclasses import dataclass
 
 import pytest
+from starlette.websockets import WebSocketDisconnect
 
-from app import alerting, models
+from app import alerting, main, models
 from app.security import create_access_token, hash_password
 from tests.test_sensors import TestingSession, client, connect, flow, make_user  # noqa: F401
 
@@ -355,6 +357,29 @@ def test_only_reviewers_can_take_over_and_only_escalated_alerts(client):
     assert client.post(f"/api/alerts/{alert_id}/close", json=close, headers=senior).status_code == 200
 
 
+def test_only_analysts_can_escalate(client):
+    # Senior Analysts, SOC Managers and Owners are who escalations go to,
+    # so they close the alert themselves instead of escalating it.
+    owner, analyst, key, workspace_id = setup_workspace(client)
+    send(client, key, 1, 2, 3)
+    first, second, third = [a["id"] for a in alerts(client, analyst)["items"]]
+    manager = add_user(workspace_id, "soc_manager", "sophie@a.com", name="Sophie")
+    senior = add_user(workspace_id, "senior_analyst", "sam@a.com", name="Sam")
+    reason = {"reason": "Not sure"}
+    # The analyst escalates. The manager takes it over by putting it on hold,
+    # then must not be able to send it back up.
+    client.post(f"/api/alerts/{first}/assign", json={}, headers=analyst)
+    assert client.post(f"/api/alerts/{first}/escalate", json=reason, headers=analyst).status_code == 200
+    r = client.patch(f"/api/alerts/{first}/status", json={"status": "On Hold"}, headers=manager)
+    assert r.status_code == 200, r.text
+    assert client.post(f"/api/alerts/{first}/escalate", json=reason, headers=manager).status_code == 403
+    # A reviewer's own alerts cannot be escalated either.
+    for alert_id, reviewer in ((second, senior), (third, owner)):
+        client.post(f"/api/alerts/{alert_id}/assign", json={}, headers=reviewer)
+        r = client.post(f"/api/alerts/{alert_id}/escalate", json=reason, headers=reviewer)
+        assert r.status_code == 403
+
+
 # ---------- Live push (WebSocket) ----------
 
 
@@ -463,3 +488,64 @@ def test_a_broken_model_file_is_not_retried_until_it_changes(tmp_path, monkeypat
     assert real_get_scorer() is None
     assert real_get_scorer() is None
     assert len(attempts) == 1
+
+
+# ---------- Escalation must wait for a reviewer (UC-SU-35) ----------
+
+
+def escalated_alert(client):
+    owner, analyst, key, workspace_id = setup_workspace(client)
+    send(client, key, 1)
+    alert_id = alerts(client, analyst)["items"][0]["id"]
+    client.post(f"/api/alerts/{alert_id}/assign", json={}, headers=analyst)
+    r = client.post(f"/api/alerts/{alert_id}/escalate", json={"reason": "not sure"}, headers=analyst)
+    assert r.status_code == 200
+    return analyst, workspace_id, alert_id
+
+
+def test_analyst_cannot_take_back_their_own_escalation(client):
+    analyst, _, alert_id = escalated_alert(client)
+    for status in ("In Progress", "On Hold"):
+        body = {"status": status, "note": "never mind"}
+        r = client.patch(f"/api/alerts/{alert_id}/status", json=body, headers=analyst)
+        assert r.status_code == 409
+
+
+def test_analyst_cannot_close_their_own_escalation(client):
+    analyst, workspace_id, alert_id = escalated_alert(client)
+    body = {"disposition": "False Positive", "reason": "looks fine"}
+    assert client.post(f"/api/alerts/{alert_id}/close", json=body, headers=analyst).status_code == 409
+    senior = add_user(workspace_id, "senior_analyst", "sam@example.com", "Sam")
+    assert client.post(f"/api/alerts/{alert_id}/close", json=body, headers=senior).status_code == 200
+
+
+def test_a_reason_of_only_spaces_is_refused(client):
+    owner, analyst, key, _ = setup_workspace(client)
+    send(client, key, 1)
+    alert_id = alerts(client, analyst)["items"][0]["id"]
+    body = {"disposition": "False Positive", "reason": "   "}
+    assert client.post(f"/api/alerts/{alert_id}/close", json=body, headers=analyst).status_code == 422
+    r = client.post(f"/api/alerts/{alert_id}/escalate", json={"reason": "  "}, headers=analyst)
+    assert r.status_code == 422
+
+
+# ---------- The live feed stops when the session ends ----------
+
+
+def test_live_feed_closes_after_logout(client, monkeypatch):
+    monkeypatch.setattr(main, "RECHECK_SECONDS", 0.2)
+    owner, analyst, key, _ = setup_workspace(client)
+    with client.websocket_connect(f"/ws/alerts?token={token_of(analyst)}") as ws:
+        assert client.post("/api/auth/logout", headers=analyst).status_code == 204
+        with pytest.raises(WebSocketDisconnect) as closed:
+            ws.receive_json()
+        assert closed.value.code == 4401
+
+
+def test_live_feed_keeps_working_while_logged_in(client, monkeypatch):
+    monkeypatch.setattr(main, "RECHECK_SECONDS", 0.2)
+    owner, analyst, key, _ = setup_workspace(client)
+    with client.websocket_connect(f"/ws/alerts?token={token_of(analyst)}") as ws:
+        time.sleep(0.6)  # a few checks pass
+        send(client, key, 1)
+        assert ws.receive_json()["type"] == "alert.created"
