@@ -219,7 +219,8 @@ export default function AlertDetails() {
   const unassigned = !alert.assigned_to
   const canTriage = TRIAGE_ROLES.includes(role)
   const isReviewer = isEscalated && REVIEW_ROLES.includes(role)
-  const canChange = canTriage && !isClosed && (unassigned || mine || isReviewer)
+  // An escalated alert waits for a reviewer, even if it is still assigned to me (UC-SU-35).
+  const canChange = canTriage && !isClosed && (isEscalated ? isReviewer : unassigned || mine)
   const flow = alert.flow
   const maxImpact = Math.max(0, ...(alert.explanation || []).map((f) => Math.abs(f.impact)))
 
@@ -341,7 +342,7 @@ export default function AlertDetails() {
                     Put On Hold
                   </button>
                 )}
-                {!isEscalated && (
+                {!isEscalated && !REVIEW_ROLES.includes(role) && (
                   <button type="button" className="btn" disabled={busy} onClick={() => setDialog('escalate')}>
                     Escalate to Senior Analyst
                   </button>

@@ -219,11 +219,15 @@ class StatusUpdate(BaseModel):
 
 
 class CloseRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)  # "   " counts as empty
+
     disposition: Disposition
     reason: str = Field(min_length=1, max_length=1000)
 
 
 class EscalateRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)  # "   " counts as empty
+
     reason: str = Field(min_length=1, max_length=1000)
 
 
