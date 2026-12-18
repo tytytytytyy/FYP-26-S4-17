@@ -26,6 +26,7 @@ import RulesPage from './pages/RulesPage.jsx'
 import SensorDetailsPage from './pages/SensorDetailsPage.jsx'
 import SensorsPage from './pages/SensorsPage.jsx'
 import SignUp from './pages/SignUp.jsx'
+import TeamPage from './pages/TeamPage.jsx'
 import TriageHistory from './pages/TriageHistory.jsx'
 import VerifyEmail from './pages/VerifyEmail.jsx'
 import WorkspaceSettings from './pages/WorkspaceSettings.jsx'
@@ -42,6 +43,7 @@ const PAGES = {
   '/ml/models': <ModelsRetrainingPage />,
   '/rules': <RulesPage />,
   '/settings': <WorkspaceSettings />,
+  '/team': <TeamPage />,
   '/admin/feedback': <AdminFeedback />,
   '/admin/users': <AdminUsers />,
   '/admin/staff/new': <CreateStaff />,

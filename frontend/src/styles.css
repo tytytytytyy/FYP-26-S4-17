@@ -466,6 +466,11 @@ h1, h2, h3 { margin: 0; line-height: 1.25; color: var(--text); }
 .acct-active { background: var(--success-bg); color: var(--success); }
 .acct-unverified { background: #eceef1; color: var(--muted); }
 .acct-suspended { background: var(--danger-bg); color: var(--danger); }
+/* Team page member status (formats.md section 11) */
+.member-active { background: var(--success-bg); color: var(--success); }
+.member-invited { background: var(--warning-bg); color: var(--warning); }
+.member-invite_expired { background: #eceef1; color: var(--muted); }
+.member-suspended { background: var(--danger-bg); color: var(--danger); }
 .admin-detail { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: start; }
 .admin-detail .btn { width: 100%; }
 .staff-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

@@ -26,7 +26,7 @@ export const CUSTOMER_NAV = [
   {
     heading: 'Workspace',
     items: [
-      { path: '/team', label: 'Team', owner: 'Later sprint', roles: ['owner', 'soc_manager'] },
+      { path: '/team', label: 'Team', owner: 'Jerome', roles: ['owner', 'soc_manager'] },
       { path: '/plan', label: 'Plan and Devices', owner: 'Later sprint', roles: ['owner'] },
       { path: '/settings', label: 'Workspace Settings', owner: 'Leika', roles: ['owner'] },
     ],
