@@ -168,7 +168,7 @@ Owners and dates match the Taiga Sprint 4 stories (both scripts).
 
 ### Later sprints (not in Sprint 4)
 
-Assign to a team member (`POST /api/alerts/{id}/assign` with `{"user_id": 3}`, UC-SU-32), team invites, plans and billing, delete user account (UC-AD-13), reports, email notifications, attack category mappings, global thresholds, scheduled retraining, rollback.
+Assign to a team member (`POST /api/alerts/{id}/assign` with `{"user_id": 3}`, UC-SU-32), removing members and changing their roles (UC-PU-07), plans and billing, delete user account (UC-AD-13), reports, email notifications, attack category mappings, global thresholds, scheduled retraining, rollback.
 
 
 ## 7. Model performance (backend to dashboard)
@@ -355,3 +355,42 @@ Unknown id: `404 {"detail": "Feedback not found"}`.
 `user` and `role` are `null` for system actions. `role` is the user's role now (the log has no role column yet).
 
 Logged so far: detection rules, alert threshold, retraining runs, logins (`Logged in`, `Login failed`, `Account locked`), `Logged out`, `Password reset`, `Password changed`, `Profile updated`, the admin actions (`Staff account created`, `Staff role changed`, `Account suspended` and `Account unsuspended`, with the reason in `detail`) and `Audit log viewed`.
+
+## 11. Team members and invites (backend to Team page)
+
+The Owner or a SOC Manager invites people into their workspace (UC-PU-06). Only the Owner can invite a SOC Manager. The member gets a 24-hour link to the Reset Password page (`/reset-password?token=...&invite=1`), sets their own password there, and then logs in on the normal login page. Until Brevo is set up, the link is printed in the backend terminal.
+
+| Method and path | Who | What it does |
+| --- | --- | --- |
+| GET `/api/team/members` | Owner, SOC Manager | Everyone in the workspace, Owner first, then by role |
+| POST `/api/team/invites` | Owner | `{name, email, role}`. Role is `soc_manager`, `senior_analyst`, `analyst` or `it_admin`. Returns the new member, `201` |
+| POST `/api/team/invites/{id}/resend` | Owner, SOC Manager | New 24-hour link. The old link stops working |
+| DELETE `/api/team/invites/{id}` | Owner | Cancels an invite that was never accepted (for example a typo). The email is free again. `204` |
+
+```json
+{
+  "items": [
+    {
+      "id": 12,
+      "name": "Alex Lim",
+      "email": "alex@acme.com",
+      "role": "analyst",
+      "status": "invited",
+      "joined_at": "2026-12-18T03:10:00Z",
+      "invite_expires_at": "2026-12-19T03:10:00Z"
+    }
+  ],
+  "total": 1
+}
+```
+
+`status` is `active`, `invited` (link still valid), `invite_expired` (resend or cancel it) or `suspended`. `invite_expires_at` is only set while `invited`.
+
+Errors:
+
+- `409`: the email already has an account (one email, one workspace), the trial is full, or the member already accepted (for resend and cancel).
+- `403`: not the Owner or a SOC Manager, a SOC Manager inviting, resending or cancelling a SOC Manager invite, or the trial has ended.
+- `404`: no such member in your workspace.
+- `422`: a role that cannot be invited (`owner`, `admin`, `ml_engineer`), a blank name or a bad email.
+
+The trial allows 5 people, the Owner and waiting invites included. Cancelling a waiting invite frees its place. Subscribed workspaces have no limit yet (per-seat billing comes later). Every invite, resend and cancel is written to the audit log (`Member invited`, `Invite resent`, `Invite cancelled`).
