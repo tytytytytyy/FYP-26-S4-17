@@ -69,6 +69,19 @@ def check_open(alert: models.Alert) -> None:
         raise HTTPException(status.HTTP_409_CONFLICT, "This alert is already closed")
 
 
+def check_not_waiting_for_review(alert: models.Alert, user: models.User) -> None:
+    """An escalated alert waits for a Senior Analyst, SOC Manager or Owner (UC-SU-35).
+
+    The analyst who escalated it stays its assignee, but may not close it or set it back to
+    In Progress or On Hold, or the senior review would be skipped.
+    """
+    if alert.status == AlertStatus.escalated.value and user.role not in TAKE_OVER_ROLES:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "This alert is escalated and waits for a Senior Analyst or SOC Manager",
+        )
+
+
 def check_assignee(db: Session, alert: models.Alert, user: models.User) -> None:
     """Only the assignee may change an alert. A Senior Analyst, SOC Manager or Owner may take over an escalated one.
 
@@ -227,6 +240,7 @@ async def update_status(
 ) -> Alert:
     alert = load_own_alert(db, user, alert_id)
     check_open(alert)
+    check_not_waiting_for_review(alert, user)
     check_assignee(db, alert, user)
     old = alert.status
     alert.status = body.status.value
@@ -245,6 +259,7 @@ async def close_alert(
 ) -> Alert:
     alert = load_own_alert(db, user, alert_id)
     check_open(alert)
+    check_not_waiting_for_review(alert, user)
     check_assignee(db, alert, user)
     alert.status = AlertStatus.closed.value
     # The label is what the model is retrained on later (UC-ML-14).
@@ -272,6 +287,10 @@ async def escalate_alert(
     check_open(alert)
     if alert.status == AlertStatus.escalated.value:
         raise HTTPException(status.HTTP_409_CONFLICT, "This alert is already escalated")
+    if user.role in TAKE_OVER_ROLES:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "You review escalated alerts, so close this one yourself"
+        )
     check_assignee(db, alert, user)
     alert.status = AlertStatus.escalated.value
     log_event(db, alert, user, "Escalated to a Senior Analyst", body.reason.strip())
