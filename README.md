@@ -34,7 +34,7 @@ cd backend
 python -m venv .venv
 # Windows: .venv\Scripts\activate    Mac/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-python -m app.init_db   # creates the tables, run once
+python -m app.init_db   # creates or updates the tables; run again after every git pull
 uvicorn app.main:app --reload
 # open http://localhost:8000/docs
 
