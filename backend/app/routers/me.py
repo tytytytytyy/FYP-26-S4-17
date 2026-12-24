@@ -7,7 +7,7 @@ from app import audit
 from app.db import get_db
 from app.email_sender import send_password_changed_email
 from app.models import User
-from app.routers.auth import to_me
+from app.routers.auth import end_reset_links, to_me
 from app.schemas import ChangePassword, LoginResponse, Me, MeUpdate
 from app.security import create_access_token, get_current_user, hash_password, verify_password
 
@@ -42,6 +42,7 @@ def change_password(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "New password must be different")
     user.password_hash = hash_password(body.new_password)
     user.token_version += 1  # signs out every other device
+    end_reset_links(db, user)  # a reset link asked for earlier could undo this change
     audit.record(db, user, "Password changed", f"User {user.id}")
     db.commit()
     send_password_changed_email(user.email)

@@ -3,7 +3,7 @@ import secrets
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app import audit
@@ -16,6 +16,7 @@ from app.schemas import (
     LoginRequest,
     LoginResponse,
     Me,
+    ResetLinkCheck,
     ResetPassword,
     Role,
     TrialSignup,
@@ -52,6 +53,20 @@ def new_token(db: Session, user: User, purpose: str, hours: float) -> str:
         )
     )
     return raw
+
+
+def end_reset_links(db: Session, user: User) -> None:
+    """Ends every reset link this user has not used yet, so an older email can't be used.
+    Team and staff invites are reset links too, so this ends a waiting invite as well."""
+    db.execute(
+        update(AuthToken)
+        .where(
+            AuthToken.user_id == user.id,
+            AuthToken.purpose == "reset",
+            AuthToken.used_at.is_(None),
+        )
+        .values(used_at=datetime.now(UTC))
+    )
 
 
 def to_me(user: User) -> Me:
@@ -179,6 +194,7 @@ def logout(user: User = Depends(get_current_user), db: Session = Depends(get_db)
 def forgot_password(body: ForgotPassword, db: Session = Depends(get_db)) -> dict:
     user = db.scalar(select(User).where(User.email == body.email.lower()))
     if user is not None:
+        end_reset_links(db, user)  # only the newest email works
         raw = new_token(db, user, "reset", RESET_HOURS)
         db.commit()
         send_reset_email(user.email, raw)
@@ -186,16 +202,29 @@ def forgot_password(body: ForgotPassword, db: Session = Depends(get_db)) -> dict
     return {"status": "If that email has an account, a reset link has been sent"}
 
 
+def find_reset_link(db: Session, token: str) -> AuthToken:
+    """The reset (or invite) link for this token, or 400 if it is unknown, used, ended or expired."""
+    record = db.scalar(
+        select(AuthToken).where(AuthToken.token_hash == hash_token(token), AuthToken.purpose == "reset")
+    )
+    if record is None or record.used_at is not None or as_utc(record.expires_at) < datetime.now(UTC):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "This link is invalid or has expired")
+    return record
+
+
+@router.post("/reset-password/check")
+def check_reset_link(body: ResetLinkCheck, db: Session = Depends(get_db)) -> dict:
+    """The Reset Password page calls this as soon as it opens, so an old link shows the
+    expired page straight away. It changes nothing. The token is sent in the body, not the
+    address, so it does not end up in server logs."""
+    find_reset_link(db, body.token)
+    return {"status": "valid"}
+
+
 @router.post("/reset-password")
 def reset_password(body: ResetPassword, db: Session = Depends(get_db)) -> dict:
-    record = db.scalar(
-        select(AuthToken).where(
-            AuthToken.token_hash == hash_token(body.token), AuthToken.purpose == "reset"
-        )
-    )
+    record = find_reset_link(db, body.token)
     now = datetime.now(UTC)
-    if record is None or record.used_at is not None or as_utc(record.expires_at) < now:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "This link is invalid or has expired")
     user = db.get(User, record.user_id)
     user.password_hash = hash_password(body.new_password)
     user.token_version += 1  # logs out every device that was using the old password
