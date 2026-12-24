@@ -41,6 +41,11 @@ class User(Base):
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     token_version: Mapped[int] = mapped_column(Integer, default=0)
     is_suspended: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Two-step login (app/mfa.py). Secrets are encrypted. mfa_secret is None while MFA is off;
+    # the pending one waits for the first correct code. Codes up to mfa_last_step are used.
+    mfa_secret: Mapped[str | None] = mapped_column(String(255))
+    mfa_pending_secret: Mapped[str | None] = mapped_column(String(255))
+    mfa_last_step: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     workspace: Mapped[Workspace | None] = relationship(back_populates="users")
@@ -54,6 +59,17 @@ class AuthToken(Base):
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     purpose: Mapped[str] = mapped_column(String(10))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class MfaBackupCode(Base):
+    """One backup code for when the phone is lost. Works once, and only its hash is saved."""
+
+    __tablename__ = "mfa_backup_codes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 

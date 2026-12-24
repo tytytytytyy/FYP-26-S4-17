@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
-from app import audit
+from app import audit, mfa
 from app.db import get_db
 from app.email_sender import send_staff_invite_email
 from app.models import Alert, AlertEvent, User
@@ -53,6 +53,7 @@ def to_admin_user(user: User) -> AdminUser:
         plan=ws.plan if ws else None,
         status=account_status,
         email_verified=user.email_verified,
+        mfa_enabled=mfa.is_on(user),
         created_at=as_utc(user.created_at),
     )
 
@@ -230,5 +231,27 @@ def unsuspend_user(
     user.failed_logins = 0
     user.locked_until = None
     audit.record(db, admin, "Account unsuspended", f"User {user.id}", body.reason)
+    db.commit()
+    return to_admin_user(user)
+
+
+@router.post("/users/{user_id}/mfa/reset")
+def reset_mfa(
+    user_id: int,
+    body: SuspendRequest,
+    admin: User = Depends(is_admin),
+    db: Session = Depends(get_db),
+) -> AdminUser:
+    """For someone who lost their phone and their backup codes. Check it is really them first."""
+    user = get_user_or_404(db, user_id)
+    if user.id == admin.id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Change your own MFA on your Profile page")
+    if not mfa.is_on(user):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "This account does not have MFA on")
+    check_admin_password(admin, body.admin_password)
+
+    mfa.turn_off(db, user)
+    user.token_version += 1  # ends every session, in case someone else has the phone
+    audit.record(db, admin, "MFA reset", f"User {user.id}", body.reason)
     db.commit()
     return to_admin_user(user)

@@ -401,6 +401,54 @@ class LoginResponse(BaseModel):
     role: Role
 
 
+class LoginStep(BaseModel):
+    """The answer to a correct password. With next_step empty the user is logged in. Otherwise
+    there is no access_token yet, and mfa_token is sent with the next request:
+    mfa_code = POST /api/auth/mfa/verify, mfa_setup = POST /api/auth/mfa/setup."""
+
+    access_token: str | None = None
+    token_type: str = "bearer"
+    role: Role | None = None
+    next_step: Literal["mfa_code", "mfa_setup"] | None = None
+    mfa_token: str | None = None
+
+
+class MfaLoginStep(BaseModel):
+    mfa_token: str
+
+
+class MfaCode(BaseModel):
+    code: str = Field(min_length=6, max_length=20, description="6-digit code or a backup code")
+
+
+class MfaLoginCode(MfaCode):
+    mfa_token: str
+
+
+class MfaConfirm(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+    code: str | None = Field(None, max_length=20, description="Needed once MFA is on")
+
+
+class MfaSetup(BaseModel):
+    secret: str = Field(description="To type into the app if the QR code can't be scanned")
+    otpauth_url: str = Field(description="What the QR code holds")
+
+
+class MfaBackupCodes(BaseModel):
+    backup_codes: list[str] = Field(description="Shown once")
+
+
+class MfaEnabled(LoginResponse):
+    backup_codes: list[str] = Field(description="Shown once")
+
+
+class MfaStatus(BaseModel):
+    enabled: bool
+    required: bool
+    backup_codes_left: int
+
+
 class ForgotPassword(BaseModel):
     email: EmailStr
 
@@ -596,6 +644,7 @@ class AdminUser(BaseModel):
     plan: Literal["trial", "subscribed", "read_only"] | None = None
     status: AccountStatus
     email_verified: bool
+    mfa_enabled: bool = False
     created_at: datetime | None = None
 
 

@@ -16,6 +16,7 @@ from app.routers.dashboard import router as dashboard_router
 from app.routers.feedback import router as feedback_router
 from app.routers.ingest import router as ingest_router
 from app.routers.me import router as me_router
+from app.routers.mfa import router as mfa_router
 from app.routers.model import router as model_router
 from app.routers.model_improvement import router as model_improvement_router
 from app.routers.performance import router as performance_router
@@ -39,6 +40,7 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(me_router)
+app.include_router(mfa_router)
 app.include_router(admin_router)
 app.include_router(audit_log_router)
 app.include_router(model_router)

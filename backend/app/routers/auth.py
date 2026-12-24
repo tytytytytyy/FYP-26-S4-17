@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app import audit
+from app import audit, mfa
 from app.consent import record_choice
 from app.db import get_db
 from app.email_sender import send_reset_email, send_verify_email
@@ -15,6 +15,7 @@ from app.schemas import (
     ForgotPassword,
     LoginRequest,
     LoginResponse,
+    LoginStep,
     Me,
     ResetLinkCheck,
     ResetPassword,
@@ -145,28 +146,44 @@ def verify_email(token: str, db: Session = Depends(get_db)) -> dict:
     return {"status": "verified"}
 
 
+def check_not_locked(user: User) -> None:
+    locked_until = as_utc(user.locked_until)
+    if locked_until and locked_until > datetime.now(UTC):
+        raise HTTPException(status.HTTP_423_LOCKED, "Too many failed attempts. Try again later")
+
+
+def record_failure(db: Session, user: User, detail: str) -> None:
+    """Counts a wrong password or MFA code. The 5th in a row locks the account."""
+    user.failed_logins += 1
+    if user.failed_logins >= LOCK_AFTER:
+        user.locked_until = datetime.now(UTC) + timedelta(minutes=LOCK_MINUTES)
+        user.failed_logins = 0
+        audit.record(db, user, "Account locked", f"User {user.id}", "5 failed logins in a row")
+    else:
+        audit.record(db, user, "Login failed", f"User {user.id}", detail)
+    db.commit()
+
+
+def finish_login(db: Session, user: User) -> LoginResponse:
+    """Every step passed: clear the failed tries and hand out the login token."""
+    user.failed_logins = 0
+    user.locked_until = None
+    audit.record(db, user, "Logged in", f"User {user.id}")
+    db.commit()
+    return LoginResponse(access_token=create_access_token(user), role=user.role)
+
+
 @router.post("/login")
-def login(body: LoginRequest, db: Session = Depends(get_db)) -> LoginResponse:
+def login(body: LoginRequest, db: Session = Depends(get_db)) -> LoginStep:
     bad_login = HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
     user = db.scalar(select(User).where(User.email == body.email.lower()))
     if user is None:
         verify_password(body.password, DUMMY_HASH)
         raise bad_login
 
-    now = datetime.now(UTC)
-    locked_until = as_utc(user.locked_until)
-    if locked_until and locked_until > now:
-        raise HTTPException(status.HTTP_423_LOCKED, "Too many failed attempts. Try again later")
-
+    check_not_locked(user)
     if not verify_password(body.password, user.password_hash):
-        user.failed_logins += 1
-        if user.failed_logins >= LOCK_AFTER:
-            user.locked_until = now + timedelta(minutes=LOCK_MINUTES)
-            user.failed_logins = 0
-            audit.record(db, user, "Account locked", f"User {user.id}", "5 failed logins in a row")
-        else:
-            audit.record(db, user, "Login failed", f"User {user.id}", "Wrong password")
-        db.commit()
+        record_failure(db, user, "Wrong password")
         raise bad_login
 
     if not user.email_verified:
@@ -177,11 +194,17 @@ def login(body: LoginRequest, db: Session = Depends(get_db)) -> LoginResponse:
     if needs_rehash(user.password_hash):
         # Only possible now, while we have the plain password: upgrade an older hash.
         user.password_hash = hash_password(body.password)
-    user.failed_logins = 0
-    user.locked_until = None
-    audit.record(db, user, "Logged in", f"User {user.id}")
-    db.commit()
-    return LoginResponse(access_token=create_access_token(user), role=user.role)
+
+    if mfa.is_on(user) or mfa.is_required(user):
+        # Not logged in yet. The failed tries are not cleared here, or someone with the password
+        # could log in again after every 4 wrong codes and never be locked out.
+        db.commit()
+        return LoginStep(
+            next_step="mfa_code" if mfa.is_on(user) else "mfa_setup",
+            mfa_token=mfa.create_login_step(user),
+        )
+    done = finish_login(db, user)
+    return LoginStep(access_token=done.access_token, role=done.role)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
