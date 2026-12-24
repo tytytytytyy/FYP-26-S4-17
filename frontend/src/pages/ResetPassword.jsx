@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api.js'
 import { clearSession } from '../auth.js'
@@ -71,8 +71,17 @@ export function ResetPassword() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [expired, setExpired] = useState(!token)
+  const [checking, setChecking] = useState(Boolean(token))
 
-
+  // Check the link as soon as the page opens, so an old one shows the expired page straight away.
+  useEffect(() => {
+    if (!token) return
+    api('/api/auth/reset-password/check', { method: 'POST', body: { token } })
+      .catch((err) => {
+        if (err.status === 400) setExpired(true)
+      })
+      .finally(() => setChecking(false))
+  }, [token])
   
   async function onSubmit(e) {
     e.preventDefault()
