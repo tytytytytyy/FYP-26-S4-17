@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, timedelta
 import bcrypt
 import jwt
 import pytest
@@ -159,6 +160,68 @@ def test_reset_link_works_only_once(client, reset_mail):
     body = {"token": reset_mail["ty@test.com"], "new_password": "newpass123"}
     assert client.post("/api/auth/reset-password", json=body).status_code == 200
     assert client.post("/api/auth/reset-password", json=body).status_code == 400
+
+
+def test_new_reset_link_ends_the_older_one(client, reset_mail):
+    signup_and_verify(client)
+    client.post("/api/auth/forgot-password", json={"email": "ty@test.com"})
+    first = reset_mail["ty@test.com"]
+    client.post("/api/auth/forgot-password", json={"email": "ty@test.com"})
+    second = reset_mail["ty@test.com"]
+    assert first != second
+    old = {"token": first, "new_password": "newpass123"}
+    assert client.post("/api/auth/reset-password", json=old).status_code == 400
+    new = {"token": second, "new_password": "newpass123"}
+    assert client.post("/api/auth/reset-password", json=new).status_code == 200
+
+
+def test_changing_password_ends_waiting_reset_links(client, reset_mail, monkeypatch):
+    monkeypatch.setattr("app.routers.me.send_password_changed_email", lambda email: None)
+    signup_and_verify(client)
+    client.post("/api/auth/forgot-password", json={"email": "ty@test.com"})
+    waiting = reset_mail["ty@test.com"]
+    change = {"current_password": "password123", "new_password": "newpass123"}
+    assert client.post("/api/me/password", json=change, headers=auth(login_token(client))).status_code == 200
+    # The earlier link can't be used to undo the new password.
+    body = {"token": waiting, "new_password": "attacker99"}
+    assert client.post("/api/auth/reset-password", json=body).status_code == 400
+    assert client.post("/api/auth/login", json={**LOGIN, "password": "newpass123"}).status_code == 200
+
+
+def test_checking_a_reset_link_changes_nothing(client, reset_mail):
+    signup_and_verify(client)
+    client.post("/api/auth/forgot-password", json={"email": "ty@test.com"})
+    token = reset_mail["ty@test.com"]
+    check = {"token": token}
+    assert client.post("/api/auth/reset-password/check", json=check).status_code == 200
+    assert client.post("/api/auth/reset-password/check", json=check).status_code == 200
+    # Checking did not use the link up.
+    body = {"token": token, "new_password": "newpass123"}
+    assert client.post("/api/auth/reset-password", json=body).status_code == 200
+
+
+def test_check_refuses_used_ended_and_unknown_links(client, reset_mail):
+    signup_and_verify(client)
+    client.post("/api/auth/forgot-password", json={"email": "ty@test.com"})
+    ended = reset_mail["ty@test.com"]
+    client.post("/api/auth/forgot-password", json={"email": "ty@test.com"})
+    used = reset_mail["ty@test.com"]
+    client.post("/api/auth/reset-password", json={"token": used, "new_password": "newpass123"})
+    for token in [ended, used, "not-a-real-token"]:
+        r = client.post("/api/auth/reset-password/check", json={"token": token})
+        assert r.status_code == 400
+        assert r.json()["detail"] == "This link is invalid or has expired"
+
+
+def test_check_refuses_an_expired_link(client, reset_mail):
+    signup_and_verify(client)
+    client.post("/api/auth/forgot-password", json={"email": "ty@test.com"})
+    db = TestingSession()
+    db.execute(update(models.AuthToken).values(expires_at=datetime.now(UTC) - timedelta(minutes=1)))
+    db.commit()
+    db.close()
+    r = client.post("/api/auth/reset-password/check", json={"token": reset_mail["ty@test.com"]})
+    assert r.status_code == 400
 
 
 def test_reset_logs_out_old_tokens(client, reset_mail):

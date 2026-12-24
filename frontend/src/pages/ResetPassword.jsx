@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api.js'
 import { clearSession } from '../auth.js'
@@ -71,7 +71,18 @@ export function ResetPassword() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [expired, setExpired] = useState(!token)
+  const [checking, setChecking] = useState(Boolean(token))
 
+  // Check the link as soon as the page opens, so an old one shows the expired page straight away.
+  useEffect(() => {
+    if (!token) return
+    api('/api/auth/reset-password/check', { method: 'POST', body: { token } })
+      .catch((err) => {
+        if (err.status === 400) setExpired(true)
+      })
+      .finally(() => setChecking(false))
+  }, [token])
+  
   async function onSubmit(e) {
     e.preventDefault()
     if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) {
@@ -98,6 +109,16 @@ export function ResetPassword() {
       }
       setError(err.status === 404 || err.status === 405 ? NOT_READY : err.message)
     }
+  }
+
+  if (checking) {
+    return (
+      <AuthLayout>
+        <div className="auth-form">
+          <h2>Checking your link…</h2>
+        </div>
+      </AuthLayout>
+    )
   }
 
   // E-04 Link Expired or Not Valid: no token in the address, or the backend rejected it.
