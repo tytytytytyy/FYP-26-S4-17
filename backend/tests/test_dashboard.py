@@ -43,7 +43,7 @@ def test_empty_workspace_has_zeroes_and_24_hours(client):
     body = summary(client, analyst)
     assert body["open_total"] == 0
     assert body["open_by_severity"] == {"Critical": 0, "High": 0, "Medium": 0, "Low": 0}
-    assert body["open_by_status"] == {"New": 0, "In Progress": 0, "On Hold": 0, "Escalated": 0}
+    assert body["open_by_status"] == {"New": 0, "In Progress": 0, "Escalated": 0}
     assert len(body["alerts_last_24h"]) == 24
     assert body["recent_critical_high"] == []
     assert body["traffic"]["sensors_total"] == 1

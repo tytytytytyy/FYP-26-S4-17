@@ -24,6 +24,9 @@ from app.schemas import Alert, AlertStatus, DetectionType, Flow, UserRef
 
 log = logging.getLogger(__name__)
 
+# What the Activity log says when an analyst escalates. "Escalated by" is read back from it.
+ESCALATED_ACTION = "Escalated to a Senior Analyst"
+
 # Tests replace this to use an in-memory database.
 session_factory = SessionLocal
 
@@ -80,9 +83,21 @@ def get_scorer() -> Any | None:
     return _scorer
 
 
+def escalated_by(alert: models.Alert) -> str | None:
+    """Who escalated the alert, read from the Activity log. "System" when a suspension did it."""
+    if alert.status != AlertStatus.escalated.value:
+        return None
+    for event in reversed(alert.events):
+        if event.action.startswith("Escalated"):
+            return event.user.name if event.user else "System"
+    return None
+
+
 def to_alert_out(alert: models.Alert) -> Alert:
     """The agreed Alert shape (formats.md section 3) from a database row."""
     mitre = mitre_for(alert.attack_category) if alert.attack_category else None
+    # "On Hold" was removed. A row that was not migrated yet (python -m app.init_db) shows as In Progress.
+    status = AlertStatus.in_progress.value if alert.status == "On Hold" else alert.status
     return Alert(
         id=alert.id,
         created_at=alert.created_at,
@@ -92,10 +107,12 @@ def to_alert_out(alert: models.Alert) -> Alert:
         attack_category=alert.attack_category,
         mitre=mitre,
         explanation=alert.explanation or None,
-        status=alert.status,
+        status=status,
         assigned_to=UserRef(id=alert.assigned_to.id, name=alert.assigned_to.name)
         if alert.assigned_to
         else None,
+        assigned_role=alert.assigned_to.role if alert.assigned_to else None,
+        escalated_by=escalated_by(alert),
         disposition=alert.disposition,
         disposition_reason=alert.disposition_reason,
         closed_at=alert.closed_at,
@@ -153,6 +170,28 @@ def model_alert(db: Session, flow: models.FlowRecord, detection: Any, sensor: st
     db.flush()
     db.add(models.AlertEvent(alert_id=alert.id, action="Alert created"))
     return alert
+
+
+def score_flows(scorer: Any, pd: Any, flows: list[models.FlowRecord], threshold: float, workspace_id: int):
+    """One result per flow. One bad flow must not stop the others from being scored.
+
+    The whole batch is tried first because that is fastest. If it fails (for example one flow has no
+    features), the flows are scored one by one, and only the bad ones are skipped.
+    """
+    try:
+        frame = pd.DataFrame([f.data.get("features", {}) for f in flows])
+        return scorer.score_features(frame, threshold)
+    except Exception as err:  # e.g. a flow without the model's feature columns
+        log.warning("Batch of %d flows for workspace %s failed (%s), scoring one by one", len(flows), workspace_id, err)
+    results = []
+    for flow in flows:
+        try:
+            frame = pd.DataFrame([flow.data.get("features", {})])
+            results.append(scorer.score_features(frame, threshold)[0])
+        except Exception as err:
+            log.warning("Skipping flow %s in workspace %s: %s", flow.flow_id, workspace_id, err)
+            results.append(None)
+    return results
 
 
 def create_alerts(db: Session, flow_pks: list[int]) -> list[models.Alert]:
@@ -215,14 +254,7 @@ def create_alerts(db: Session, flow_pks: list[int]) -> list[models.Alert]:
 
         if scorer is None or not to_score:
             continue
-        features = pd.DataFrame([f.data.get("features", {}) for f in to_score])
-        try:
-            detections = scorer.score_features(features, workspace.min_confidence)
-        except Exception as err:  # e.g. a flow without the model's feature columns
-            log.warning(
-                "Could not score %d flows for workspace %s: %s", len(to_score), workspace_id, err
-            )
-            continue
+        detections = score_flows(scorer, pd, to_score, workspace.min_confidence, workspace_id)
         for flow, detection in zip(to_score, detections):
             if detection is not None:
                 created.append(model_alert(db, flow, detection, sensor_name(flow)))
