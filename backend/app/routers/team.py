@@ -16,7 +16,7 @@ from app import audit
 from app.db import get_db
 from app.email_sender import send_member_invite_email
 from app.models import AuditEntry, AuthToken, User
-from app.routers.auth import as_utc, new_token
+from app.routers.auth import as_utc, end_reset_links, new_token
 from app.schemas import MemberInvite, MemberStatus, Page, Role, TeamMember
 from app.security import hash_password, require_role
 
@@ -93,16 +93,7 @@ def get_waiting_invite(db: Session, user: User, member_id: int) -> User:
 
 def send_invite(db: Session, member: User) -> str:
     """Ends any earlier link for this member, so only the newest email works."""
-    now = datetime.now(UTC)
-    db.execute(
-        update(AuthToken)
-        .where(
-            AuthToken.user_id == member.id,
-            AuthToken.purpose == "reset",
-            AuthToken.used_at.is_(None),
-        )
-        .values(used_at=now)
-    )
+    end_reset_links(db, member)
     return new_token(db, member, "reset", INVITE_HOURS)
 
 
