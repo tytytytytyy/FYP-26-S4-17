@@ -63,19 +63,26 @@ ROLE_RANK = {
 }
 
 
+def alert_statement(alert_id: int, lock: bool = False):
+    """The query that loads one alert. With lock=True it also locks the alert's row.
+
+    A locked read must not join other tables. When the second of two simultaneous requests
+    waits for the lock and then gets the updated alert, a joined table (the assignee) still holds
+    the old value from before the wait, so the alert looked unassigned and both people got it.
+    The assignee and flow are loaded after the lock instead, in their own queries.
+    """
+    stmt = select(models.Alert).where(models.Alert.id == alert_id)
+    if lock:
+        # One request at a time per alert. The second one waits here, then reads the new state and
+        # gets a clear message. populate_existing makes sure that state is what it reads.
+        return stmt.with_for_update(of=models.Alert).execution_options(populate_existing=True)
+    return stmt.options(joinedload(models.Alert.assigned_to), joinedload(models.Alert.flow))
+
+
 def load_own_alert(
     db: Session, user: models.User, alert_id: int, lock: bool = False
 ) -> models.Alert:
-    stmt = (
-        select(models.Alert)
-        .options(joinedload(models.Alert.assigned_to), joinedload(models.Alert.flow))
-        .where(models.Alert.id == alert_id)
-    )
-    if lock:
-        # Row lock: two people clicking at once are handled one after the other, so the second
-        # one reads the new state and gets a clear message. `of` keeps the lock off the outer join.
-        stmt = stmt.with_for_update(of=models.Alert)
-    alert = db.scalar(stmt)
+    alert = db.scalar(alert_statement(alert_id, lock))
 
     # Another workspace's alert gets the same 404, so ids from other customers are not revealed.
     if alert is None or alert.workspace_id != user.workspace_id:
@@ -400,7 +407,7 @@ async def escalate_alert(
 
 @router.get("/me/triage-history")
 def triage_history(
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=100_000),
     page_size: int = Query(50, ge=1, le=200),
     user: models.User = Depends(can_triage),
     db: Session = Depends(get_db),

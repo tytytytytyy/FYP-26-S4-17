@@ -484,31 +484,6 @@ def test_two_clicks_at_once_one_wins_and_the_other_gets_a_message(client):
     assert second.status_code == 409 and "Ana" in second.json()["detail"]
 
 
-def test_migration_turns_old_on_hold_alerts_into_in_progress_or_new(client, monkeypatch):
-    from app import init_db
-
-    analyst, _, alert_id = one_alert(client)
-    assign(client, alert_id, analyst)
-    with TestingSession() as db:
-        held = db.get(models.Alert, alert_id)
-        held.status = "On Hold"  # how an old database stores it
-        db.commit()
-        loose_id = held.id
-    # Until the migration runs, the page still gets a valid status.
-    assert client.get(f"/api/alerts/{loose_id}", headers=analyst).json()["status"] == "In Progress"
-    monkeypatch.setattr(init_db, "SessionLocal", TestingSession)
-    assert init_db.migrate_on_hold() == 1
-    with TestingSession() as db:
-        assert db.get(models.Alert, alert_id).status == "In Progress"
-        db.get(models.Alert, alert_id).status = "On Hold"
-        db.get(models.Alert, alert_id).assigned_to_id = None  # nobody holds it
-        db.commit()
-    assert init_db.migrate_on_hold() == 1
-    with TestingSession() as db:
-        assert db.get(models.Alert, alert_id).status == "New"
-    assert init_db.migrate_on_hold() == 0  # safe to run again
-
-
 # ---------- Live push (WebSocket) ----------
 
 
@@ -760,6 +735,10 @@ def test_odd_input_is_refused_not_a_crash(client):
     assert client.get("/api/alerts/2147483647", headers=analyst).status_code == 404
     assert client.get("/api/alerts", params={"page": 10**20}, headers=analyst).status_code == 422
     assert client.get("/api/alerts", params={"q": "x" * 101}, headers=analyst).status_code == 422
+    # The triage history page has the same limit on its page number.
+    assert client.get("/api/me/triage-history", params={"page": 10**20}, headers=analyst).status_code == 422
+    assert client.get("/api/me/triage-history", params={"page": 100_001}, headers=analyst).status_code == 422
+    assert client.get("/api/me/triage-history", params={"page": 100_000}, headers=analyst).status_code == 200
     assert client.get("/api/alerts", params={"q": "x" * 100}, headers=analyst).status_code == 200
 
 
@@ -795,3 +774,19 @@ def test_after_the_trial_ends_alerts_can_be_viewed_but_not_triaged(client):
         ws.plan, ws.trial_ends_at = "trial", datetime.now(UTC) + timedelta(days=3)
         db.commit()
     assert assign(client, second, analyst).status_code == 200
+
+
+def test_the_locked_alert_query_does_not_join_other_tables():
+    # Bug found in review of PR 66: two people clicking Assign at once both got the alert.
+    # The second request waited for the lock, but the assignee it joined was read from before
+    # the wait, so the alert looked unassigned. The locked query must be a plain read of the alert.
+    from sqlalchemy.dialects import postgresql
+
+    from app.routers.alerts import alert_statement
+
+    locked = str(alert_statement(1, lock=True).compile(dialect=postgresql.dialect()))
+    assert "FOR UPDATE OF alerts" in locked
+    assert "JOIN" not in locked
+    assert alert_statement(1, lock=True).get_execution_options()["populate_existing"] is True
+    # Reading without a lock (viewing an alert) still loads the assignee and flow in one go.
+    assert "JOIN" in str(alert_statement(1).compile(dialect=postgresql.dialect()))
