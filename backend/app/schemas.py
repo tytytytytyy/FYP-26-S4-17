@@ -417,6 +417,10 @@ class ForgotPassword(BaseModel):
     email: EmailStr
 
 
+class ResetLinkCheck(BaseModel):
+    token: str
+
+
 class ResetPassword(BaseModel):
     token: str
     new_password: str = Field(min_length=8, max_length=128)
@@ -647,3 +651,38 @@ class AuditLogEntry(BaseModel):
     action: str
     target: str | None = None
     detail: str | None = None
+
+class MemberRole(str, Enum):
+    """Roles an Owner can give a team member. Owner and the two staff roles cannot be invited."""
+
+    soc_manager = "soc_manager"
+    senior_analyst = "senior_analyst"
+    analyst = "analyst"
+    it_admin = "it_admin"
+
+
+class MemberStatus(str, Enum):
+    active = "active"
+    invited = "invited"  # the link is still valid but the password is not set yet
+    invite_expired = "invite_expired"  # the link ran out: the Owner can resend or cancel it
+    suspended = "suspended"
+
+
+class MemberInvite(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=100)
+    email: EmailStr
+    role: MemberRole
+
+
+class TeamMember(BaseModel):
+    """One person in the workspace as the Team page shows it (UC-PU-06)."""
+
+    id: int
+    name: str
+    email: str
+    role: Role
+    status: MemberStatus
+    joined_at: datetime
+    invite_expires_at: datetime | None = None  # only while the invite is waiting

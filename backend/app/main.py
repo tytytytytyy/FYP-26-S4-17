@@ -21,6 +21,7 @@ from app.routers.model_improvement import router as model_improvement_router
 from app.routers.performance import router as performance_router
 from app.routers.rules import router as rules_router
 from app.routers.sensors import router as sensors_router
+from app.routers.team import router as team_router
 from app.routers.thresholds import router as thresholds_router
 from app.security import user_from_token
 
@@ -44,6 +45,7 @@ app.include_router(model_router)
 app.include_router(performance_router)
 app.include_router(ingest_router)
 app.include_router(sensors_router)
+app.include_router(team_router)
 app.include_router(rules_router)
 app.include_router(thresholds_router)
 app.include_router(model_improvement_router)

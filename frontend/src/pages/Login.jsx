@@ -70,6 +70,7 @@ export default function Login() {
   if (params.get('expired')) notice = { tone: 'info', title: 'Your session has expired. Please log in again.' }
   if (params.get('loggedout')) notice = { tone: 'success', title: 'You have been logged out.' }
   if (params.get('verified')) notice = { tone: 'success', title: 'Your account has been activated. You can now log in.' }
+  if (params.get('invited')) notice = { tone: 'success', title: 'Your account is ready. Log in with your new password.' }
   if (params.get('reset')) notice = { tone: 'success', title: 'Your password has been reset. Log in with your new password.' }
   const banner = problem || notice
 
