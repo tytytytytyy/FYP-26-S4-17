@@ -3,6 +3,7 @@ import { useOutletContext } from 'react-router-dom'
 import { api } from '../api.js'
 import { ROLE_NAMES, saveSession } from '../auth.js'
 import PageHeader from '../components/PageHeader.jsx'
+import TwoStepCard from '../components/TwoStepCard.jsx'
 import { PASSWORD_HINT, PASSWORD_MAX, PASSWORD_MIN } from '../password.js'
 
 function formatDate(iso) {
@@ -95,7 +96,7 @@ export default function Profile() {
 
   return (
     <>
-      <PageHeader title="Profile" subtitle="Your details and password." role={role} />
+      <PageHeader title="Profile" subtitle="Your details, password and two-step login." role={role} />
 
       {loadError && (
         <div className="banner banner-error" role="alert">
@@ -155,6 +156,8 @@ export default function Profile() {
               </button>
             </div>
           </form>
+
+          <TwoStepCard />
         </div>
       )}
     </>

@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://hitl:hitl@localhost:5432/hitl"
     jwt_secret: str = "change-me"
     cors_origins: str = "http://localhost:5173"
+    # Roles that must use two-step login (MFA). Everyone else can choose to.
+    mfa_required_roles: str = "owner,soc_manager,admin,ml_engineer"
     # Folder with the trained models and baseline_metrics.json (written by ml/ids_ml/train.py)
     ml_models_dir: str = "../ml/models"
     # Folder with the CIC-IDS2017 CSV files, needed to retrain the model

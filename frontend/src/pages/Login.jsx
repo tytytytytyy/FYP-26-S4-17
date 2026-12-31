@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api.js'
 import { saveSession } from '../auth.js'
 import AuthLayout from '../components/AuthLayout.jsx'
 import { ALL_PAGES, canOpen, homeFor } from '../nav.js'
+import { EnterCode, SetUpAtLogin } from './MfaLogin.jsx'
 
 // Turns a failed login into the banner shown above the form (E-01, E-02).
 function loginProblem(err) {
@@ -39,6 +40,25 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [problem, setProblem] = useState(null)
   const [busy, setBusy] = useState(false)
+  // Set after a correct password when two-step login is needed: { next_step, mfa_token }.
+  const [step, setStep] = useState(null)
+
+  function finishLogin({ access_token, role }) {
+    saveSession(access_token, role)
+    // Go back to the page they were trying to open, but only if their role can open it.
+    const back = location.state && location.state.from
+    const page = ALL_PAGES.find((p) => p.path === back)
+    navigate(page && canOpen(page, role) ? back : homeFor(role), { replace: true })
+  }
+
+  // Back to the password, with the reason if there is one.
+  const restart = useCallback((err) => {
+    setStep(null)
+    setPassword('')
+    setBusy(false)
+    // A 401 here means the second step took too long, not a wrong password.
+    setProblem(err && (err.status === 401 ? { tone: 'warning', title: `${err.message}.` } : loginProblem(err)))
+  }, [])
 
   async function onSubmit(e) {
     e.preventDefault()
@@ -49,20 +69,26 @@ export default function Login() {
     setProblem(null)
     setBusy(true)
     try {
-      const { access_token, role } = await api('/api/auth/login', {
+      const login = await api('/api/auth/login', {
         method: 'POST',
         body: { email: email.trim(), password },
       })
-      saveSession(access_token, role)
-      // Go back to the page they were trying to open, but only if their role can open it.
-      const back = location.state && location.state.from
-      const page = ALL_PAGES.find((p) => p.path === back)
-      navigate(page && canOpen(page, role) ? back : homeFor(role), { replace: true })
+      if (login.next_step) setStep(login)
+      else finishLogin(login)
     } catch (err) {
       setProblem(loginProblem(err))
       setPassword('')
       setBusy(false)
     }
+  }
+
+  if (step) {
+    const Step = step.next_step === 'mfa_setup' ? SetUpAtLogin : EnterCode
+    return (
+      <AuthLayout>
+        <Step mfaToken={step.mfa_token} onDone={finishLogin} onRestart={restart} />
+      </AuthLayout>
+    )
   }
 
   // Messages passed in the address after another page sends the user here.

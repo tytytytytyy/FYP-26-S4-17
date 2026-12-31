@@ -44,9 +44,13 @@ def test_running_it_again_changes_nothing(tmp_path):
 
 
 def test_database_from_before_alembic_keeps_its_data(tmp_path):
+    # The tables as they were in December 2026, with no record of migrations.
     engine = sqlite_engine(tmp_path)
-    Base.metadata.create_all(engine)  # what the old init_db did
+    config = Config(str(init_db.ALEMBIC_INI))
     with engine.begin() as c:
+        config.attributes["connection"] = c
+        command.upgrade(config, init_db.BASELINE)
+        c.execute(text("drop table alembic_version"))
         c.execute(
             text(
                 "insert into workspaces (name, plan, min_confidence, model_improvement_opt_in, created_at)"

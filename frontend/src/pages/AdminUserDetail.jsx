@@ -14,7 +14,7 @@ export default function AdminUserDetail() {
   const [error, setError] = useState('')
   const [notFound, setNotFound] = useState(false)
   const [newRole, setNewRole] = useState('')
-  const [dialog, setDialog] = useState(null) // 'role' | 'suspend' | 'unsuspend'
+  const [dialog, setDialog] = useState(null) // 'role' | 'suspend' | 'unsuspend' | 'mfa'
   const [done, setDone] = useState('')
 
   const load = useCallback(() => {
@@ -53,6 +53,17 @@ export default function AdminUserDetail() {
     setUser(updated)
     setDialog(null)
     setDone(action === 'suspend' ? 'Account suspended. They can no longer log in.' : 'Account unsuspended. They can log in again.')
+  }
+
+  async function resetMfa({ reason, password }) {
+    const updated = await api(`/api/admin/users/${id}/mfa/reset`, {
+      method: 'POST',
+      auth: true,
+      body: { reason, admin_password: password },
+    })
+    setUser(updated)
+    setDialog(null)
+    setDone('Two-step login reset. They have been logged out.')
   }
 
   if (notFound) {
@@ -129,6 +140,10 @@ export default function AdminUserDetail() {
                 <dd>{user.email_verified ? 'Yes' : 'Not yet'}</dd>
               </div>
               <div>
+                <dt>Two-step login</dt>
+                <dd>{user.mfa_enabled ? 'On' : 'Off'}</dd>
+              </div>
+              <div>
                 <dt>Created</dt>
                 <dd className="mono">{shortDate(user.created_at)}</dd>
               </div>
@@ -176,6 +191,18 @@ export default function AdminUserDetail() {
             >
               {suspended ? 'Unsuspend User' : 'Suspend User'}
             </button>
+            {user.mfa_enabled && !self && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setDone('')
+                  setDialog('mfa')
+                }}
+              >
+                Reset Two-Step Login
+              </button>
+            )}
           </section>
         </div>
       )}
@@ -197,6 +224,17 @@ export default function AdminUserDetail() {
           danger
           askReason
           onConfirm={(v) => setSuspended('suspend', v)}
+          onCancel={() => setDialog(null)}
+        />
+      )}
+      {dialog === 'mfa' && (
+        <AdminConfirmDialog
+          title="Reset two-step login?"
+          text="Only do this if they lost their phone and backup codes, and you have checked it is really them. They are logged out now."
+          confirmLabel="Reset"
+          danger
+          askReason
+          onConfirm={resetMfa}
           onCancel={() => setDialog(null)}
         />
       )}

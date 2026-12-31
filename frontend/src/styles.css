@@ -484,3 +484,17 @@ h1, h2, h3 { margin: 0; line-height: 1.25; color: var(--text); }
 .settings-lead { margin: 0; font-size: 13px; }
 .settings-points { margin: 0; padding-left: 18px; font-size: 13px; color: var(--text-2); display: grid; gap: 4px; }
 .settings-actions { justify-content: flex-start; }
+
+/* ---------- Two-step login (login page and Profile) ---------- */
+.mfa-text { margin: 0; font-size: 13px; color: var(--text-2); }
+.mfa-code { font-variant-numeric: tabular-nums; letter-spacing: 0.12em; }
+.mfa-qr { display: flex; justify-content: center; }
+.mfa-qr svg { border: 1px solid var(--border); border-radius: var(--radius); }
+.mfa-key { font-size: 13px; color: var(--text-2); }
+.mfa-key summary { cursor: pointer; color: var(--link); }
+.mfa-key code { display: block; margin-top: 6px; font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace; overflow-wrap: anywhere; }
+.mfa-codes { list-style: none; margin: 0; padding: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; background: var(--bg); border-radius: var(--radius); font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace; font-size: 14px; text-align: center; }
+.mfa-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mfa-links { display: flex; justify-content: space-between; font-size: 13px; }
+.mfa-setup { display: flex; flex-direction: column; gap: 12px; }
+.mfa-switch { align-self: flex-start; font-size: 13px; }
