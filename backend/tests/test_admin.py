@@ -240,7 +240,7 @@ def test_another_admin_can_be_moved_but_not_a_suspended_one(client, admin):
 # ---------- Suspend and unsuspend (UC-AD-11, 12) ----------
 
 
-def add_open_alert(user):
+def add_open_alert(user, status="In Progress"):
     with TestingSession() as db:
         sensor = models.Sensor(workspace_id=user.workspace_id, name="S", key_hash=uuid.uuid4().hex)
         db.add(sensor)
@@ -256,7 +256,7 @@ def add_open_alert(user):
             severity="High",
             confidence=0.9,
             detection_type="Known attack",
-            status="In Progress",
+            status=status,
             assigned_to_id=user.id,
             sensor_names=["S"],
         )
@@ -265,7 +265,7 @@ def add_open_alert(user):
         return alert.id
 
 
-def test_suspend_blocks_login_ends_sessions_and_unassigns_alerts(client, admin):
+def test_suspend_blocks_login_ends_sessions_and_hands_on_alerts(client, admin):
     olive = make_user("owner", "owner@acme.com", workspace="Acme")
     alert_id = add_open_alert(olive)
     old_token = auth(olive)
@@ -277,9 +277,25 @@ def test_suspend_blocks_login_ends_sessions_and_unassigns_alerts(client, admin):
     login = client.post("/api/auth/login", json={"email": "owner@acme.com", "password": PASSWORD})
     assert login.status_code == 403
     with TestingSession() as db:
-        assert db.get(models.Alert, alert_id).assigned_to_id is None
+        alert = db.get(models.Alert, alert_id)
+        # An In Progress alert escalates, so a reviewer picks it up.
+        assert alert.assigned_to_id is None and alert.status == "Escalated"
         events = db.query(models.AlertEvent).filter_by(alert_id=alert_id).all()
-        assert [e.action for e in events] == ["Unassigned: user suspended"]
+        assert [e.action for e in events] == [f"Escalated: {olive.name} was suspended"]
+        assert events[0].user_id is None  # the System did it
+
+
+def test_suspending_a_reviewer_puts_their_taken_escalation_back_to_waiting(client, admin):
+    reviewer = make_user("soc_manager", "soc@acme.com", workspace="Acme")
+    alert_id = add_open_alert(reviewer, status="Escalated")
+    body = {"reason": "Left the company", "admin_password": PASSWORD}
+    r = client.post(f"/api/admin/users/{reviewer.id}/suspend", json=body, headers=auth(admin))
+    assert r.status_code == 200
+    with TestingSession() as db:
+        alert = db.get(models.Alert, alert_id)
+        assert alert.assigned_to_id is None and alert.status == "Escalated"
+        events = db.query(models.AlertEvent).filter_by(alert_id=alert_id).all()
+        assert [e.action for e in events] == [f"Back to the escalated queue: {reviewer.name} was suspended"]
 
 
 def test_suspend_rules(client, admin):

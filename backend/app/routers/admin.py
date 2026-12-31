@@ -6,7 +6,7 @@ Deleting accounts (UC-AD-13) needs ownership transfer and pseudonymising, so it 
 import secrets
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app import audit
@@ -200,15 +200,22 @@ def suspend_user(
 
     user.is_suspended = True
     user.token_version += 1  # ends every session straight away
-    # Their open alerts go back to the unassigned queue (UC-AD-11).
-    open_ids = db.scalars(
-        select(Alert.id).where(
-            Alert.assigned_to_id == user.id, Alert.status != AlertStatus.closed.value
-        )
+    # Their open alerts are handed on (UC-AD-11), and the Activity log says the System did it.
+    # In Progress alerts escalate so a reviewer picks them up. A taken escalation goes back to
+    # waiting. Nothing stays assigned to a suspended user.
+    held = db.scalars(
+        select(Alert).where(Alert.assigned_to_id == user.id, Alert.status != AlertStatus.closed.value)
     ).all()
-    if open_ids:
-        db.execute(update(Alert).where(Alert.id.in_(open_ids)).values(assigned_to_id=None))
-        db.add_all(AlertEvent(alert_id=i, action="Unassigned: user suspended") for i in open_ids)
+    for alert in held:
+        alert.assigned_to_id = None
+        if alert.status == AlertStatus.in_progress.value:
+            alert.status = AlertStatus.escalated.value
+            action = f"Escalated: {user.name} was suspended"
+        elif alert.status == AlertStatus.escalated.value:
+            action = f"Back to the escalated queue: {user.name} was suspended"
+        else:
+            action = f"Unassigned: {user.name} was suspended"
+        db.add(AlertEvent(alert_id=alert.id, action=action))
     audit.record(db, admin, "Account suspended", f"User {user.id}", body.reason)
     db.commit()
     return to_admin_user(user)

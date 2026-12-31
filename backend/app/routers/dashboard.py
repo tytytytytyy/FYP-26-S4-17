@@ -74,7 +74,7 @@ class DashboardSummary(BaseModel):
     generated_at: datetime
     open_total: int
     open_by_severity: dict[str, int]  # Critical, High, Medium, Low (always all four)
-    open_by_status: dict[str, int]  # New, In Progress, On Hold, Escalated (always all four)
+    open_by_status: dict[str, int]  # New, In Progress, Escalated (always all three)
     open_by_tactic: list[CountItem]  # MITRE ATT&CK tactic, biggest first, "Not mapped" last
     open_by_category: list[
         CountItem

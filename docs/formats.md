@@ -78,7 +78,7 @@ A sensor with no heartbeat or flow batch for 3 minutes shows as **Offline**.
 - `detection_type`: "Known attack" (Random Forest), "Anomaly" (Isolation Forest; `attack_category` and `mitre` are null) or "Custom rule" (a workspace detection rule matched; confidence is 1.0 and the rule sets severity and category)
 - `mitre`: from a lookup table per attack category
 - `explanation`: SHAP top features, highest impact first. May be null until SHAP is built; the frontend must handle null.
-- `status`: New, In Progress, On Hold, Escalated, Closed (exactly as in the PRD)
+- `status`: New, In Progress, Escalated, Closed. On Hold was removed. An Escalated alert with `assigned_to` null waits for any Senior Analyst or above. With `assigned_to` set it has been taken by that person. `escalated_by` (a name, or "System") is set while Escalated, and `assigned_role` is the holder's role
 - `assigned_to`: null, or `{"id": 3, "name": "Leika"}`
 - `disposition`: True Positive, Benign Positive, False Positive. Set only when closing, and `disposition_reason` is then required.
 - `sensors`: names of every sensor that saw this flow (the PRD merges duplicates from two sensors into one alert)
@@ -131,14 +131,15 @@ Owners and dates match the Taiga Sprint 4 stories (both scripts).
 | GET, PUT `/api/settings/model-improvement` | Share labelled alerts for retraining. GET returns `{share, consented_at}`; PUT `{share, agreed}`, turning on without `agreed: true`: `422`. Owner only. Sign-up (`POST /api/auth/trial`) takes optional `share_for_model_improvement` (default false) | UC-SU-51, UC-UU-02 | Leika |
 | GET `/api/rules`, `/api/rules/{id}` | Custom detection rules `{id, name, description, conditions, match, severity, attack_category, is_active, alerts_triggered, created_by, created_at, updated_at}`. Any member can view | UC-SU-41 | Leika |
 | POST `/api/rules`; PUT, DELETE `/api/rules/{id}` | Create, edit (incl. `is_active`) or delete a rule. Owner and SOC Manager only (others get `403`). Name already used: `409`. Each condition is `{field, operator, value, value_to}`; `match` is `all` (AND) or `any` (OR) | UC-SU-40, 42, 43 | Leika |
-| GET `/api/alerts` | Queue: `?status=&severity=&detection_type=&q=&sort=-created_at&page=` | UC-SU-08 to 11 | Mahalakshmi |
+| GET `/api/alerts` | Queue: `?status=&open=true&severity=&detection_type=&q=&sort=-created_at&page=`. `open=true` means every status except Closed (ignored when `status` is given). `q` is at most 100 characters and searches category, detection type, source or destination IP and the alert number. `detection_type` is Known attack, Anomaly or Custom rule. After the trial ends, assign, release, notes, close and escalate return `403` | UC-SU-08 to 11 | Mahalakshmi |
 | GET `/api/alerts/{id}` | Alert details | UC-SU-12 | Mahalakshmi |
 | GET `/api/alerts/{id}/history` | Activity timeline `[{at, user, action, note}]` | UC-SU-13 | Mahalakshmi |
-| POST `/api/alerts/{id}/assign` | Assign to self, body `{}`. Status goes New to In Progress | UC-SU-15 | Mahalakshmi |
-| PATCH `/api/alerts/{id}/status` | `{"status": "On Hold", "note": "..."}`. Only In Progress and On Hold here | UC-SU-16 | Mahalakshmi |
-| POST `/api/alerts/{id}/close` | `{"disposition": "False Positive", "reason": "..."}`. Saves the label for retraining | UC-SU-17 | Mahalakshmi |
+| POST `/api/alerts/{id}/assign` | Assign to self, body `{}`. New goes to In Progress. A waiting escalation can only be taken by a Senior Analyst or above. Taking an escalation from another reviewer needs `{"reason": "..."}` and a higher rank (SOC Managers can take from each other, nobody takes from an Owner), and is written to the Activity log and Audit Log. Someone else already holds it: `409` | UC-SU-15, 35 | Mahalakshmi |
+| POST `/api/alerts/{id}/release` | Give the alert back, no body. In Progress goes to New. A taken escalation goes back to waiting. Only the holder | UC-SU-16 | Mahalakshmi |
+| POST `/api/alerts/{id}/notes` | `{"note": "..."}`, 1 to 1000 characters, open alerts only. Added to the Activity log, cannot be edited or deleted. Returns `201` | UC-SU-13 | Mahalakshmi |
+| POST `/api/alerts/{id}/close` | `{"disposition": "False Positive", "reason": "..."}`. The alert must be assigned to you first (`409` otherwise). Saves the label for retraining | UC-SU-17 | Mahalakshmi |
 | GET `/api/me/triage-history` | Alerts I closed, with disposition and reason | UC-SU-18 | Mahalakshmi |
-| POST `/api/alerts/{id}/escalate` | `{"reason": "..."}`. Status goes to Escalated | UC-SU-34 | Mahalakshmi |
+| POST `/api/alerts/{id}/escalate` | `{"reason": "..."}`. Analysts only. One click: assigns the alert to you if it is unassigned, then escalates it. Nobody is assigned afterwards, so it waits for a reviewer | UC-SU-34 | Mahalakshmi |
 | GET `/api/alerts?status=Escalated` | Review escalated alerts (Senior Analyst) | UC-SU-35 | Mahalakshmi |
 | GET `/api/whitelist` | List whitelist entries `[{id, ip_or_cidr, note, created_by, created_at}]`. Any workspace member can view | UC-SU-37 | Mahalakshmi |
 | POST `/api/whitelist`; PATCH, DELETE `/api/whitelist/{id}` | Add, edit or delete `{ip_or_cidr, note}`. Owner and SOC Manager only (others get `403`), because matching flows raise no alert | UC-SU-36, 38, 39 | Mahalakshmi |
@@ -160,7 +161,7 @@ Owners and dates match the Taiga Sprint 4 stories (both scripts).
 | GET `/api/admin/users/{id}` | One account, same shape | UC-AD-09 | Tai |
 | POST `/api/admin/staff` | `{name, email, role, admin_password}`, role `ml_engineer` or `admin`. Emails a 24-hour link to set the password (the Reset Password page). Used email: `409`. A wrong `admin_password` on this or the calls below is `400`, not `401` | UC-AD-07 | Tai |
 | PATCH `/api/admin/users/{id}/role` | `{role, admin_password}`. Staff only, not your own account, not a suspended one. Ends the user's sessions | UC-AD-10 | Tai |
-| POST `/api/admin/users/{id}/suspend`, `.../unsuspend` | `{reason, admin_password}`. Suspend ends sessions, blocks login and unassigns their open alerts; not your own account | UC-AD-11, 12 | Tai |
+| POST `/api/admin/users/{id}/suspend`, `.../unsuspend` | `{reason, admin_password}`. Suspend ends sessions and blocks login. Their In Progress alerts escalate, taken escalations go back to waiting, both logged by System; not your own account | UC-AD-11, 12 | Tai |
 | GET `/api/model/versions`; GET `/api/model/versions/{id}` | MLflow versions and their metrics | UC-ML-16, 17 | Khalis |
 | GET `/api/dispositions` | Review shared dispositions | UC-ML-13 | Khalis |
 | GET `/api/admin/audit-log` | `?user=&action=&from=&to=` | UC-AD-14, 15 | Tai (page: Jerome) |

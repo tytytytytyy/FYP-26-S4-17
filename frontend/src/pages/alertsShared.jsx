@@ -9,8 +9,8 @@ import './alerts.css'
 
 export const PAGE_SIZE = 50
 export const SEVERITIES = ['Critical', 'High', 'Medium', 'Low']
-export const OPEN_STATUSES = ['New', 'In Progress', 'On Hold', 'Escalated']
-export const DETECTION_TYPES = ['Known attack', 'Anomaly']
+export const OPEN_STATUSES = ['New', 'In Progress', 'Escalated']
+export const DETECTION_TYPES = ['Known attack', 'Anomaly', 'Custom rule']
 export const DISPOSITIONS = [
   { value: 'True Positive', hint: 'A real attack or threat.' },
   { value: 'Benign Positive', hint: 'Unusual, but authorised or expected (for example a scheduled scan).' },
@@ -29,8 +29,14 @@ export const SORT_OPTIONS = [
 export const TRIAGE_ROLES = ['owner', 'soc_manager', 'senior_analyst', 'analyst']
 // Roles that review escalated alerts (UC-SU-35).
 export const REVIEW_ROLES = ['owner', 'soc_manager', 'senior_analyst']
+const ROLE_RANK = { analyst: 1, senior_analyst: 2, soc_manager: 3, owner: 4 }
 
-const SEVERITY_RANK = { Low: 1, Medium: 2, High: 3, Critical: 4 }
+// A higher rank may take an escalation from a lower one. SOC Managers may take from each
+// other. Nobody takes from an Owner. The backend enforces the same rule.
+export function mayTakeOver(role, holderRole) {
+  if (role === 'soc_manager' && holderRole === 'soc_manager') return true
+  return (ROLE_RANK[role] || 0) > (ROLE_RANK[holderRole] || 0)
+}
 
 export function formatTime(iso) {
   if (!iso) return '-'
@@ -72,44 +78,17 @@ function toQuery(params) {
   return s ? `?${s}` : ''
 }
 
-function compare(sort, a, b) {
-  const desc = sort.startsWith('-')
-  const field = sort.replace(/^-/, '')
-  let x
-  let y
-  if (field === 'severity') {
-    x = SEVERITY_RANK[a.severity] || 0
-    y = SEVERITY_RANK[b.severity] || 0
-  } else if (field === 'confidence') {
-    x = a.confidence
-    y = b.confidence
-  } else {
-    x = new Date(a.created_at).getTime()
-    y = new Date(b.created_at).getTime()
-  }
-  if (x !== y) return desc ? y - x : x - y
-  return b.id - a.id // same tie-break as the backend: newest id first
-}
-
 /**
- * GET /api/alerts for the queue. The API takes one status at a time, so "all open alerts"
- * asks for each open status and joins the answers (up to 200 per status), then sorts and pages here.
+ * GET /api/alerts for the queue. "All open alerts" asks the API for every status except Closed,
+ * so the server sorts and pages and the queue works however many alerts there are.
  * Returns { items, total }.
  */
-export async function fetchQueue({ status, severity, detection_type, q, sort, page }) {
-  const base = { severity, detection_type, q, sort }
-  if (status) {
-    return api(`/api/alerts${toQuery({ ...base, status, page, page_size: PAGE_SIZE })}`, { auth: true })
-  }
-  const answers = await Promise.all(
-    OPEN_STATUSES.map((s) =>
-      api(`/api/alerts${toQuery({ ...base, status: s, page: 1, page_size: 200 })}`, { auth: true }),
-    ),
+export function fetchQueue({ status, severity, detection_type, q, sort, page }) {
+  const open = status ? undefined : true
+  return api(
+    `/api/alerts${toQuery({ status, open, severity, detection_type, q, sort, page, page_size: PAGE_SIZE })}`,
+    { auth: true },
   )
-  const all = answers.flatMap((a) => a.items).sort((a, b) => compare(sort, a, b))
-  const total = answers.reduce((n, a) => n + a.total, 0)
-  const start = (page - 1) * PAGE_SIZE
-  return { items: all.slice(start, start + PAGE_SIZE), total }
 }
 
 /** GET /api/alerts with any filters, for the closed and escalated lists. */
@@ -186,7 +165,11 @@ const COLUMNS = {
   time: { label: 'Time', render: (a) => <span className="nowrap">{formatTime(a.created_at)}</span> },
   status: { label: 'Status', render: (a) => <StatusChip status={a.status} /> },
   assigned: { label: 'Assigned to', render: (a) => (a.assigned_to ? a.assigned_to.name : <span className="muted">Unassigned</span>) },
-  escalatedBy: { label: 'Escalated by', render: (a) => (a.assigned_to ? a.assigned_to.name : <span className="muted">-</span>) },
+  escalatedBy: { label: 'Escalated by', render: (a) => a.escalated_by || <span className="muted">-</span> },
+  takenBy: {
+    label: 'Taken by',
+    render: (a) => (a.assigned_to ? a.assigned_to.name : <span className="muted">Waiting for a reviewer</span>),
+  },
   disposition: { label: 'Disposition', render: (a) => <DispositionChip disposition={a.disposition} /> },
   closedBy: { label: 'Closed by', render: (a) => (a.assigned_to ? a.assigned_to.name : '-') },
   closedAt: { label: 'Closed', render: (a) => <span className="nowrap">{formatTime(a.closed_at)}</span> },

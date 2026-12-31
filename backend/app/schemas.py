@@ -149,7 +149,6 @@ class DetectionType(str, Enum):
 class AlertStatus(str, Enum):
     new = "New"
     in_progress = "In Progress"
-    on_hold = "On Hold"
     escalated = "Escalated"
     closed = "Closed"
 
@@ -187,6 +186,12 @@ class Alert(BaseModel):
     )
     status: AlertStatus = AlertStatus.new
     assigned_to: UserRef | None = None
+    assigned_role: str | None = Field(
+        None, description="Role of the person it is assigned to, so the page knows who may take over"
+    )
+    escalated_by: str | None = Field(
+        None, description="Who escalated it (from the Activity log). Only set while Escalated"
+    )
     disposition: Disposition | None = None
     disposition_reason: str | None = None
     closed_at: datetime | None = None
@@ -206,16 +211,23 @@ class AlertHistoryItem(BaseModel):
 
 
 class AssignRequest(BaseModel):
-    """Empty body = assign to me. user_id is for UC-SU-32 (later sprint)."""
+    """Empty body = assign to me. user_id is for UC-SU-32 (later sprint).
+
+    reason is needed only to take an escalated alert from another reviewer.
+    """
+
+    model_config = ConfigDict(str_strip_whitespace=True)
 
     user_id: int | None = None
+    reason: str | None = Field(None, max_length=1000)
 
 
-class StatusUpdate(BaseModel):
-    """PATCH /api/alerts/{id}/status. Closing and escalating have their own endpoints."""
+class NoteRequest(BaseModel):
+    """POST /api/alerts/{id}/notes. A note cannot be edited or deleted afterwards."""
 
-    status: Literal[AlertStatus.in_progress, AlertStatus.on_hold]
-    note: str | None = None
+    model_config = ConfigDict(str_strip_whitespace=True)  # "   " counts as empty
+
+    note: str = Field(min_length=1, max_length=1000)
 
 
 class CloseRequest(BaseModel):

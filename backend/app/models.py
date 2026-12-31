@@ -123,6 +123,10 @@ class Alert(Base):
     assigned_to: Mapped[User | None] = relationship(foreign_keys=[assigned_to_id])
     # Set when a custom detection rule raised the alert (no new column: the link is its own table).
     rule_link: Mapped["RuleAlert | None"] = relationship(viewonly=True, uselist=False)
+    # The Activity log, oldest first. Read only: events are added through AlertEvent.
+    events: Mapped[list["AlertEvent"]] = relationship(
+        viewonly=True, order_by="AlertEvent.at, AlertEvent.id"
+    )
 
 
 class AlertEvent(Base):

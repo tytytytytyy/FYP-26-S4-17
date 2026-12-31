@@ -51,7 +51,6 @@
 .status-chip { font-size: 11px; padding: 1px 9px; white-space: nowrap; }
 .status-new { background: #dbeafe; color: #1d4ed8; }
 .status-in-progress { background: #ede9fe; color: #6d28d9; }
-.status-on-hold { background: #fef3c7; color: #a16207; }
 .status-escalated { background: #ffedd5; color: #c2410c; }
 .status-closed { background: #eceef1; color: #4b5563; }
 .disp-chip { font-size: 11px; padding: 1px 9px; white-space: nowrap; }
@@ -96,3 +95,8 @@
 @media (max-width: 1000px) {
   .detail-grid { grid-template-columns: 1fr; }
 }
+
+.note-form { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.note-form textarea { width: 100%; resize: vertical; font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; box-sizing: border-box; }
+.note-form textarea:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+.note-foot { display: flex; justify-content: space-between; align-items: center; }
