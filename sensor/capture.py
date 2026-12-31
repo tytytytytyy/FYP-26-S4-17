@@ -3,7 +3,7 @@
 This is the only file that needs cicflowmeter, so the rest of the sensor (and fake mode)
 runs on Windows without it.
 
-Why there is a "collector" here: on its own, cicflowmeter 0.4.1 only hands over a flow
+Why there is a "collector" here: on its own, cicflowmeter 0.4.2 only hands over a flow
 after it has been quiet for 240 seconds, and only checks every 1000 packets. That is far
 too slow for live alerts. So every second we hand over any flow that has been quiet for
 FLOW_IDLE_SECONDS, or has been running for FLOW_MAX_SECONDS (120 s, the same flow timeout

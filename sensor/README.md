@@ -12,7 +12,7 @@ sends batches to the backend. Only flow records leave the network, never packet 
 | `sender.py` | `POST /api/flows` and `POST /api/sensors/heartbeat` with `X-Sensor-Key` |
 | `buffer.py` | Saves unsent batches in `buffer/` and resends them oldest first |
 | `fake_flows.py` | Made-up flows for testing on Windows (no capture) |
-| `capture.py` | Live capture with cicflowmeter 0.4.1 (Linux only, needs root) |
+| `capture.py` | Live capture with cicflowmeter 0.4.2 (Linux only, needs root) |
 
 ## Fake mode (Windows or Linux, no capture)
 
