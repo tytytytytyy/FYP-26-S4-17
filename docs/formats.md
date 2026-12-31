@@ -114,11 +114,19 @@ Owners and dates match the Taiga Sprint 4 stories (both scripts).
 | GET `/health` | `{"status": "ok"}` (already in the skeleton) | - | Tai |
 | POST `/api/auth/trial` | Start free trial: company, name, email, password. Sends verify email | UC-UU-02 | Tai |
 | GET `/api/auth/verify?token=` | Verify email | UC-UU-04 | Tai |
-| POST `/api/auth/login` | Returns `{access_token, role}`. Locks for 15 min after 5 failed tries | UC-SU-01 | Tai |
+| POST `/api/auth/login` | Returns `{access_token, role, next_step, mfa_token}`. Logged in when `next_step` is null. Otherwise there is no `access_token` yet: `mfa_code` means ask for a code, `mfa_setup` means MFA must be set up first. Locks for 15 min after 5 failed tries (wrong codes count too) | UC-SU-01 | Tai |
+| POST `/api/auth/mfa/verify` | Second login step: `{mfa_token, code}`, a 6-digit code or a backup code. Returns `{access_token, role}`. Wrong code: `400`. Login step expired (10 min): `401` | MFA (new) | Tai |
+| POST `/api/auth/mfa/setup` | First-time setup during login: `{mfa_token}`. Returns `{secret, otpauth_url}` for the QR code | MFA (new) | Tai |
+| POST `/api/auth/mfa/enable` | Confirms setup during login: `{mfa_token, code}`. Returns `{access_token, role, backup_codes}`. The backup codes are shown once | MFA (new) | Tai |
 | POST `/api/auth/logout` | Log out | UC-SU-02 | Tai |
 | POST `/api/auth/forgot-password`, `/api/auth/reset-password` | Reset password (all roles) | SU/AD/ML-03 | Tai |
 | GET, PATCH `/api/me` | View/update own profile: `{id, name, email, role, created_at, workspace: {plan, trial_ends_at}}` | SU/AD/ML-04, 05 | Tai |
 | POST `/api/me/password` | Change password `{current_password, new_password}` | SU/AD/ML-06 | Tai |
+| GET `/api/me/mfa` | `{enabled, required, backup_codes_left}` | MFA (new) | Tai |
+| POST `/api/me/mfa/setup` | Turn MFA on, or move it to a new phone: `{password, code}` (`code` only if MFA is already on). Returns `{secret, otpauth_url}` | MFA (new) | Tai |
+| POST `/api/me/mfa/enable` | Confirms with `{code}`. Returns `{backup_codes}` | MFA (new) | Tai |
+| POST `/api/me/mfa/disable` | `{password, code}`. Roles that must use MFA get `403` | MFA (new) | Tai |
+| POST `/api/me/mfa/backup-codes` | `{password, code}`. Makes 8 new backup codes and ends the old ones | MFA (new) | Tai |
 | POST `/api/sensors` | Connect sensor `{name}`. Returns `{id, name, sensor_key}`; key shown once only. Trial limit 1 sensor (`403`) | UC-SU-07 | Leika |
 | GET `/api/sensors` | List sensors, offline first (one page, no paging needed): items are `{id, name, status, last_seen, flows_last_hour, interface, version, created_at}` | UC-SU-27 | Leika |
 | GET `/api/sensors/{id}` | One sensor, same shape (sensor details) | UC-SU-27 | Leika |
@@ -162,6 +170,7 @@ Owners and dates match the Taiga Sprint 4 stories (both scripts).
 | POST `/api/admin/staff` | `{name, email, role, admin_password}`, role `ml_engineer` or `admin`. Emails a 24-hour link to set the password (the Reset Password page). Used email: `409`. A wrong `admin_password` on this or the calls below is `400`, not `401` | UC-AD-07 | Tai |
 | PATCH `/api/admin/users/{id}/role` | `{role, admin_password}`. Staff only, not your own account, not a suspended one. Ends the user's sessions | UC-AD-10 | Tai |
 | POST `/api/admin/users/{id}/suspend`, `.../unsuspend` | `{reason, admin_password}`. Suspend ends sessions and blocks login. Their In Progress alerts escalate, taken escalations go back to waiting, both logged by System; not your own account | UC-AD-11, 12 | Tai |
+| POST `/api/admin/users/{id}/mfa/reset` | `{reason, admin_password}`. For a user who lost their phone and backup codes. Turns MFA off and ends their sessions. Not your own account | MFA (new) | Tai |
 | GET `/api/model/versions`; GET `/api/model/versions/{id}` | MLflow versions and their metrics | UC-ML-16, 17 | Khalis |
 | GET `/api/dispositions` | Review shared dispositions | UC-ML-13 | Khalis |
 | GET `/api/admin/audit-log` | `?user=&action=&from=&to=` | UC-AD-14, 15 | Tai (page: Jerome) |
@@ -355,7 +364,7 @@ Unknown id: `404 {"detail": "Feedback not found"}`.
 
 `user` and `role` are `null` for system actions. `role` is the user's role now (the log has no role column yet).
 
-Logged so far: detection rules, alert threshold, retraining runs, logins (`Logged in`, `Login failed`, `Account locked`), `Logged out`, `Password reset`, `Password changed`, `Profile updated`, the admin actions (`Staff account created`, `Staff role changed`, `Account suspended` and `Account unsuspended`, with the reason in `detail`) and `Audit log viewed`.
+Logged so far: detection rules, alert threshold, retraining runs, logins (`Logged in`, `Login failed`, `Account locked`), `Logged out`, `Password reset`, `Password changed`, `Profile updated`, MFA (`MFA turned on`, `MFA turned off`, `MFA backup code used`, `New MFA backup codes made`, `MFA reset`), the admin actions (`Staff account created`, `Staff role changed`, `Account suspended` and `Account unsuspended`, with the reason in `detail`) and `Audit log viewed`.
 
 ## 11. Team members and invites (backend to Team page)
 
