@@ -89,16 +89,16 @@ def main(email: str) -> None:
             if disposition:
                 db.add(models.AlertEvent(alert_id=alert.id, user_id=assignee.id, action=f"Closed as {disposition}", note=reason))
             if status == "Escalated":
-                db.add(models.AlertEvent(alert_id=alert.id, user_id=assignee.id, action="Escalated to a Senior Analyst", note="Not sure if this is the backup job"))
+                # Waiting in the escalated queue, so nobody is assigned. `me` is who escalated it.
+                db.add(models.AlertEvent(alert_id=alert.id, user_id=me.id, action="Assigned to self"))
+                db.add(models.AlertEvent(alert_id=alert.id, user_id=me.id, action="Escalated to a Senior Analyst", note="Not sure if this is the backup job"))
 
         for i in range(28):
             add(i)
         for i in range(28, 31):
             add(i, "In Progress", me)
-        for i in range(31, 33):
-            add(i, "On Hold", me)
         for i in range(33, 35):
-            add(i, "Escalated", me)
+            add(i, "Escalated", None)
         closed = [
             ("True Positive", "Confirmed brute force from an external IP"),
             ("False Positive", "Scheduled vulnerability scan"),

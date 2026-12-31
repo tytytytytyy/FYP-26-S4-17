@@ -75,3 +75,55 @@ def test_baseline_tables_list_matches_the_baseline_migration(tmp_path):
         command.upgrade(config, init_db.BASELINE)
     created = set(inspect(engine).get_table_names()) - {"alembic_version"}
     assert created == set(init_db.BASELINE_TABLES)
+
+
+def test_triage_redesign_migration_moves_on_hold_alerts_and_unassigns_escalations(tmp_path):
+    engine = sqlite_engine(tmp_path)
+    config = Config(str(init_db.ALEMBIC_INI))
+    with engine.begin() as c:
+        config.attributes["connection"] = c
+        command.upgrade(config, "0001")
+        c.execute(text(
+            "insert into workspaces (id, name, plan, min_confidence, model_improvement_opt_in, created_at)"
+            " values (1, 'Co', 'trial', 0.5, 0, '2026-12-01')"
+        ))
+        for uid, role in ((1, "analyst"), (2, "senior_analyst")):
+            c.execute(text(
+                "insert into users (id, workspace_id, name, email, password_hash, role, email_verified,"
+                " failed_logins, token_version, is_suspended, created_at)"
+                f" values ({uid}, 1, 'U{uid}', 'u{uid}@a.com', 'x', '{role}', 1, 0, 0, 0, '2026-12-01')"
+            ))
+        c.execute(text(
+            "insert into sensors (id, workspace_id, name, key_hash, created_at)"
+            " values (1, 1, 's', 'k', '2026-12-01')"
+        ))
+        # (id, status, assigned_to): old data as the old code left it
+        rows = [
+            (1, "On Hold", 1),     # held by an analyst
+            (2, "On Hold", None),  # held by nobody
+            (3, "Escalated", 1),   # still assigned to the analyst who escalated it
+            (4, "Escalated", 2),   # a Senior Analyst had taken it over
+            (5, "In Progress", 1),
+            (6, "Closed", 1),
+        ]
+        for alert_id, status, holder in rows:
+            c.execute(text(
+                "insert into flows (id, flow_id, sensor_id, workspace_id, data, received_at)"
+                f" values ({alert_id}, 'f{alert_id}', 1, 1, '{{}}', '2026-12-01')"
+            ))
+            c.execute(text(
+                "insert into alerts (id, workspace_id, flow_pk, severity, confidence, detection_type,"
+                " sensor_names, status, assigned_to_id, created_at)"
+                f" values ({alert_id}, 1, {alert_id}, 'High', 0.9, 'Known attack', '[]', '{status}',"
+                f" {holder if holder else 'NULL'}, '2026-12-01')"
+            ))
+        command.upgrade(config, "head")
+        got = {r[0]: (r[1], r[2]) for r in c.execute(text("select id, status, assigned_to_id from alerts"))}
+    assert got == {
+        1: ("In Progress", 1),
+        2: ("New", None),
+        3: ("Escalated", None),  # waits for a reviewer now
+        4: ("Escalated", 2),     # a reviewer's hold is kept
+        5: ("In Progress", 1),
+        6: ("Closed", 1),
+    }

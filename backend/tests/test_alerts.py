@@ -1,6 +1,8 @@
 # ruff: noqa: F811  (the client fixture is shared from test_sensors, as test_model_performance does)
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import pytest
 from starlette.websockets import WebSocketDisconnect
@@ -28,6 +30,8 @@ class FakeScorer:
 
     def score_features(self, features, threshold):
         self.thresholds.append(threshold)
+        if features["x"].isna().any():  # the real models cannot score a missing value
+            raise ValueError("Input contains NaN")
         out = []
         for x in features["x"]:
             if x == 1:
@@ -199,6 +203,10 @@ def test_roles_and_login(client):
 # ---------- Triage ----------
 
 
+def assign(client, alert_id, headers, **body):
+    return client.post(f"/api/alerts/{alert_id}/assign", json=body, headers=headers)
+
+
 def one_alert(client):
     owner, analyst, key, workspace_id = setup_workspace(client)
     send(client, key, 1)
@@ -221,7 +229,7 @@ def test_someone_elses_alert_cannot_be_taken_or_changed(client):
     colleague = add_user(workspace_id, "analyst", "bo@a.com", name="Bo")
     r = client.post(f"/api/alerts/{alert_id}/assign", json={}, headers=colleague)
     assert r.status_code == 409 and "Ana" in r.json()["detail"]
-    r = client.patch(f"/api/alerts/{alert_id}/status", json={"status": "On Hold"}, headers=colleague)
+    r = client.post(f"/api/alerts/{alert_id}/release", headers=colleague)
     assert r.status_code == 409
     r = client.post(
         f"/api/alerts/{alert_id}/close",
@@ -237,30 +245,31 @@ def test_assigning_to_another_user_is_not_built_yet(client):
     assert r.status_code == 501
 
 
-def test_put_on_hold_with_a_note_and_resume(client):
+def test_status_endpoint_is_gone(client):
+    # Status now changes only through assign, release, escalate and close.
     analyst, _, alert_id = one_alert(client)
-    r = client.patch(
-        f"/api/alerts/{alert_id}/status",
-        json={"status": "On Hold", "note": "Waiting for the server owner"},
-        headers=analyst,
-    )
-    assert r.status_code == 200 and r.json()["status"] == "On Hold"
+    assign(client, alert_id, analyst)
     r = client.patch(f"/api/alerts/{alert_id}/status", json={"status": "In Progress"}, headers=analyst)
-    assert r.json()["status"] == "In Progress"
-    history = client.get(f"/api/alerts/{alert_id}/history", headers=analyst).json()
-    assert history[1]["note"] == "Waiting for the server owner"
-    assert history[1]["user"]["name"] == "Ana"
+    assert r.status_code == 404
 
 
-def test_status_endpoint_refuses_closed_and_escalated(client):
+def test_on_hold_is_not_a_status_any_more(client):
+    analyst, _, _ = one_alert(client)
+    assert client.get("/api/alerts", params={"status": "On Hold"}, headers=analyst).status_code == 422
+
+
+def test_close_needs_the_alert_assigned_to_you_first(client):
     analyst, _, alert_id = one_alert(client)
-    for bad in ("Closed", "Escalated", "New"):
-        r = client.patch(f"/api/alerts/{alert_id}/status", json={"status": bad}, headers=analyst)
-        assert r.status_code == 422
+    body = {"disposition": "False Positive", "reason": "x"}
+    r = client.post(f"/api/alerts/{alert_id}/close", json=body, headers=analyst)
+    assert r.status_code == 409 and "Assign" in r.json()["detail"]
+    assign(client, alert_id, analyst)
+    assert client.post(f"/api/alerts/{alert_id}/close", json=body, headers=analyst).status_code == 200
 
 
 def test_close_needs_a_reason_and_saves_the_label(client):
     analyst, _, alert_id = one_alert(client)
+    assign(client, alert_id, analyst)
     body = {"disposition": "False Positive", "reason": "Scheduled vulnerability scan"}
     assert client.post(
         f"/api/alerts/{alert_id}/close", json={"disposition": "False Positive"}, headers=analyst
@@ -283,8 +292,12 @@ def test_close_needs_a_reason_and_saves_the_label(client):
     # A closed alert cannot be changed again.
     assert client.post(f"/api/alerts/{alert_id}/close", json=body, headers=analyst).status_code == 409
     assert client.post(f"/api/alerts/{alert_id}/assign", json={}, headers=analyst).status_code == 409
+    assert client.post(f"/api/alerts/{alert_id}/release", headers=analyst).status_code == 409
     assert client.post(
         f"/api/alerts/{alert_id}/escalate", json={"reason": "x"}, headers=analyst
+    ).status_code == 409
+    assert client.post(
+        f"/api/alerts/{alert_id}/notes", json={"note": "x"}, headers=analyst
     ).status_code == 409
 
 
@@ -293,6 +306,7 @@ def test_triage_history_lists_only_my_closed_alerts(client):
     send(client, key, 1, 2, 3)
     ids = [a["id"] for a in alerts(client, analyst, sort="created_at")["items"]]
     for alert_id, disposition in zip(ids[:2], ("True Positive", "Benign Positive")):
+        assign(client, alert_id, analyst)
         client.post(
             f"/api/alerts/{alert_id}/close",
             json={"disposition": disposition, "reason": "checked"},
@@ -305,56 +319,139 @@ def test_triage_history_lists_only_my_closed_alerts(client):
     assert client.get("/api/me/triage-history", headers=owner).json()["total"] == 0
 
 
-def test_escalate_needs_a_reason_and_records_it(client):
+def test_escalate_is_one_click_and_logs_both_steps(client):
     analyst, _, alert_id = one_alert(client)
     assert client.post(f"/api/alerts/{alert_id}/escalate", json={}, headers=analyst).status_code == 422
+    # The alert was never assigned: escalating assigns it first, then escalates.
     r = client.post(f"/api/alerts/{alert_id}/escalate", json={"reason": "Lateral movement"}, headers=analyst)
-    assert r.json()["status"] == "Escalated"
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["status"] == "Escalated"
+    assert body["assigned_to"] is None  # waiting for any reviewer
+    assert body["escalated_by"] == "Ana"
     again = client.post(f"/api/alerts/{alert_id}/escalate", json={"reason": "x"}, headers=analyst)
     assert again.status_code == 409
     history = client.get(f"/api/alerts/{alert_id}/history", headers=analyst).json()
-    assert history[-1]["action"] == "Escalated to a Senior Analyst"
+    assert [h["action"] for h in history[1:]] == ["Assigned to self", "Escalated to a Senior Analyst"]
     assert history[-1]["note"] == "Lateral movement"
 
 
-def test_senior_analyst_can_take_over_and_close_an_escalated_alert(client):
+def test_escalating_someone_elses_alert_is_refused(client):
     analyst, workspace_id, alert_id = one_alert(client)
-    client.post(f"/api/alerts/{alert_id}/assign", json={}, headers=analyst)
-    client.post(f"/api/alerts/{alert_id}/escalate", json={"reason": "Not sure"}, headers=analyst)
+    assign(client, alert_id, analyst)
+    colleague = add_user(workspace_id, "analyst", "bo@a.com", name="Bo")
+    r = client.post(f"/api/alerts/{alert_id}/escalate", json={"reason": "x"}, headers=colleague)
+    assert r.status_code == 409 and "Ana" in r.json()["detail"]
+
+
+def test_first_reviewer_to_assign_takes_the_escalation(client):
+    analyst, workspace_id, alert_id = escalated_alert(client)
     senior = add_user(workspace_id, "senior_analyst", "sam@a.com", name="Sam")
-    r = client.post(
-        f"/api/alerts/{alert_id}/close",
-        json={"disposition": "False Positive", "reason": "Backup job"},
-        headers=senior,
-    )
+    manager = add_user(workspace_id, "soc_manager", "sophie@a.com", name="Sophie")
+    r = assign(client, alert_id, senior)
     assert r.status_code == 200, r.text
-    assert r.json()["status"] == "Closed" and r.json()["assigned_to"]["name"] == "Sam"
-    history = client.get(f"/api/alerts/{alert_id}/history", headers=senior).json()
-    assert "Took over escalated alert" in [h["action"] for h in history]
+    assert r.json()["status"] == "Escalated" and r.json()["assigned_to"]["name"] == "Sam"
+    assert r.json()["escalated_by"] == "Ana" and r.json()["assigned_role"] == "senior_analyst"
+    # Sam holds it, so Sophie needs a reason, and a higher rank is allowed to take it.
+    assert assign(client, alert_id, manager).status_code == 422
+    r = assign(client, alert_id, manager, reason="Sam is off today")
+    assert r.status_code == 200 and r.json()["assigned_to"]["name"] == "Sophie"
+    history = client.get(f"/api/alerts/{alert_id}/history", headers=manager).json()
+    assert history[-1]["action"] == "Took over from Sam"
+    assert history[-1]["note"] == "Sam is off today"
+    # The take-over is in the audit log too.
+    with TestingSession() as db:
+        entry = db.query(models.AuditEntry).filter_by(action="Alert taken over").one()
+        assert "Sam" in entry.detail and "off today" in entry.detail
+
+
+def test_take_over_follows_rank(client):
+    analyst, workspace_id, alert_id = escalated_alert(client)
+    senior = add_user(workspace_id, "senior_analyst", "sam@a.com", name="Sam")
+    senior2 = add_user(workspace_id, "senior_analyst", "sue@a.com", name="Sue")
+    manager = add_user(workspace_id, "soc_manager", "sophie@a.com", name="Sophie")
+    manager2 = add_user(workspace_id, "soc_manager", "max@a.com", name="Max")
+    owner = add_user(workspace_id, "owner", "boss@a.com", name="Boss")
+    reason = {"reason": "Need to review this now"}
+    assert assign(client, alert_id, senior).status_code == 200
+    assert assign(client, alert_id, senior2, **reason).status_code == 409  # same rank
+    assert assign(client, alert_id, manager, **reason).status_code == 200  # higher rank
+    assert assign(client, alert_id, senior, **reason).status_code == 409  # lower rank
+    assert assign(client, alert_id, manager2, **reason).status_code == 200  # SOC Managers swap
+    assert assign(client, alert_id, owner, **reason).status_code == 200
+    assert assign(client, alert_id, manager, **reason).status_code == 409  # nobody takes from Owner
+    assert assign(client, alert_id, add_user(workspace_id, "owner", "o2@a.com", name="O2"), **reason).status_code == 409
+
+
+def test_analysts_cannot_assign_a_waiting_escalation(client):
+    analyst, workspace_id, alert_id = escalated_alert(client)
+    colleague = add_user(workspace_id, "analyst", "bo@a.com", name="Bo")
+    for who in (analyst, colleague):
+        assert assign(client, alert_id, who).status_code == 409
+
+
+def test_only_the_reviewer_who_took_it_can_close_an_escalation(client):
+    analyst, workspace_id, alert_id = escalated_alert(client)
+    senior = add_user(workspace_id, "senior_analyst", "sam@a.com", name="Sam")
+    other = add_user(workspace_id, "soc_manager", "sophie@a.com", name="Sophie")
+    close = {"disposition": "True Positive", "reason": "Confirmed"}
+    # Waiting: a reviewer must take it before closing.
+    assert client.post(f"/api/alerts/{alert_id}/close", json=close, headers=senior).status_code == 409
+    assign(client, alert_id, senior)
+    # Taken: everyone else is view only.
+    assert client.post(f"/api/alerts/{alert_id}/close", json=close, headers=other).status_code == 409
+    assert client.post(f"/api/alerts/{alert_id}/release", headers=other).status_code == 409
+    r = client.post(f"/api/alerts/{alert_id}/close", json=close, headers=senior)
+    assert r.status_code == 200 and r.json()["assigned_to"]["name"] == "Sam"
     assert client.get("/api/me/triage-history", headers=senior).json()["total"] == 1
 
 
-def test_soc_manager_can_take_over_an_escalated_alert(client):
+def test_release_sends_in_progress_back_to_new_and_a_taken_escalation_back_to_waiting(client):
     analyst, workspace_id, alert_id = one_alert(client)
-    client.post(f"/api/alerts/{alert_id}/assign", json={}, headers=analyst)
-    client.post(f"/api/alerts/{alert_id}/escalate", json={"reason": "Not sure"}, headers=analyst)
-    manager = add_user(workspace_id, "soc_manager", "sophie@a.com", name="Sophie")
-    r = client.post(f"/api/alerts/{alert_id}/assign", json={}, headers=manager)
-    assert r.status_code == 200 and r.json()["assigned_to"]["name"] == "Sophie"
-
-
-def test_only_reviewers_can_take_over_and_only_escalated_alerts(client):
-    analyst, workspace_id, alert_id = one_alert(client)
-    client.post(f"/api/alerts/{alert_id}/assign", json={}, headers=analyst)
-    senior = add_user(workspace_id, "senior_analyst", "sam@a.com", name="Sam")
+    assert client.post(f"/api/alerts/{alert_id}/release", headers=analyst).status_code == 409  # not mine
+    assign(client, alert_id, analyst)
+    r = client.post(f"/api/alerts/{alert_id}/release", headers=analyst)
+    assert r.status_code == 200
+    assert r.json()["status"] == "New" and r.json()["assigned_to"] is None
+    # Someone else can pick it up now.
     colleague = add_user(workspace_id, "analyst", "bo@a.com", name="Bo")
-    close = {"disposition": "False Positive", "reason": "x"}
-    # Not escalated yet: even a Senior Analyst cannot touch someone else's alert.
-    assert client.post(f"/api/alerts/{alert_id}/close", json=close, headers=senior).status_code == 409
-    client.post(f"/api/alerts/{alert_id}/escalate", json={"reason": "Not sure"}, headers=analyst)
-    # Escalated: another analyst still cannot.
-    assert client.post(f"/api/alerts/{alert_id}/close", json=close, headers=colleague).status_code == 409
-    assert client.post(f"/api/alerts/{alert_id}/close", json=close, headers=senior).status_code == 200
+    assert assign(client, alert_id, colleague).json()["assigned_to"]["name"] == "Bo"
+    client.post(f"/api/alerts/{alert_id}/escalate", json={"reason": "Not sure"}, headers=colleague)
+    senior = add_user(workspace_id, "senior_analyst", "sam@a.com", name="Sam")
+    assign(client, alert_id, senior)
+    r = client.post(f"/api/alerts/{alert_id}/release", headers=senior)
+    assert r.status_code == 200
+    assert r.json()["status"] == "Escalated" and r.json()["assigned_to"] is None
+    assert r.json()["escalated_by"] == "Bo"
+    history = client.get(f"/api/alerts/{alert_id}/history", headers=senior).json()
+    assert [h["action"] for h in history if h["action"].startswith("Released")] == [
+        "Released",
+        "Released back to the escalated queue",
+    ]
+
+
+def test_notes_on_open_alerts(client):
+    analyst, workspace_id, alert_id = one_alert(client)
+    r = client.post(f"/api/alerts/{alert_id}/notes", json={"note": "  Checked the firewall  "}, headers=analyst)
+    assert r.status_code == 201 and r.json()["note"] == "Checked the firewall"
+    # A colleague can add one too, and notes never change status or owner.
+    colleague = add_user(workspace_id, "analyst", "bo@a.com", name="Bo")
+    assert client.post(f"/api/alerts/{alert_id}/notes", json={"note": "Same host as #3"}, headers=colleague).status_code == 201
+    alert = client.get(f"/api/alerts/{alert_id}", headers=analyst).json()
+    assert alert["status"] == "New" and alert["assigned_to"] is None
+    history = client.get(f"/api/alerts/{alert_id}/history", headers=analyst).json()
+    assert [(h["action"], h["user"]["name"] if h["user"] else None) for h in history[1:]] == [
+        ("Note added", "Ana"),
+        ("Note added", "Bo"),
+    ]
+    # Blank and too long notes are refused. There is no way to edit or delete one.
+    for bad in ("   ", "", "x" * 1001):
+        assert client.post(f"/api/alerts/{alert_id}/notes", json={"note": bad}, headers=analyst).status_code == 422
+    assert client.post(f"/api/alerts/{alert_id}/notes", json={"note": "x" * 1000}, headers=analyst).status_code == 201
+    assert client.delete(f"/api/alerts/{alert_id}/notes", headers=analyst).status_code == 405
+    # An IT Admin can view but not write.
+    admin = add_user(workspace_id, "it_admin", "it@a.com", name="Ian")
+    assert client.post(f"/api/alerts/{alert_id}/notes", json={"note": "hi"}, headers=admin).status_code == 403
 
 
 def test_only_analysts_can_escalate(client):
@@ -366,18 +463,25 @@ def test_only_analysts_can_escalate(client):
     manager = add_user(workspace_id, "soc_manager", "sophie@a.com", name="Sophie")
     senior = add_user(workspace_id, "senior_analyst", "sam@a.com", name="Sam")
     reason = {"reason": "Not sure"}
-    # The analyst escalates. The manager takes it over by putting it on hold,
-    # then must not be able to send it back up.
-    client.post(f"/api/alerts/{first}/assign", json={}, headers=analyst)
+    # The manager takes an escalation and then must not be able to send it back up.
     assert client.post(f"/api/alerts/{first}/escalate", json=reason, headers=analyst).status_code == 200
-    r = client.patch(f"/api/alerts/{first}/status", json={"status": "On Hold"}, headers=manager)
-    assert r.status_code == 200, r.text
-    assert client.post(f"/api/alerts/{first}/escalate", json=reason, headers=manager).status_code == 403
+    assert assign(client, first, manager).status_code == 200
+    assert client.post(f"/api/alerts/{first}/escalate", json=reason, headers=manager).status_code == 409
     # A reviewer's own alerts cannot be escalated either.
     for alert_id, reviewer in ((second, senior), (third, owner)):
-        client.post(f"/api/alerts/{alert_id}/assign", json={}, headers=reviewer)
+        assign(client, alert_id, reviewer)
         r = client.post(f"/api/alerts/{alert_id}/escalate", json=reason, headers=reviewer)
         assert r.status_code == 403
+
+
+def test_two_clicks_at_once_one_wins_and_the_other_gets_a_message(client):
+    # The row lock makes the second request wait and then read the new state.
+    analyst, workspace_id, alert_id = one_alert(client)
+    colleague = add_user(workspace_id, "analyst", "bo@a.com", name="Bo")
+    first = assign(client, alert_id, analyst)
+    second = assign(client, alert_id, colleague)
+    assert first.status_code == 200
+    assert second.status_code == 409 and "Ana" in second.json()["detail"]
 
 
 # ---------- Live push (WebSocket) ----------
@@ -497,7 +601,6 @@ def escalated_alert(client):
     owner, analyst, key, workspace_id = setup_workspace(client)
     send(client, key, 1)
     alert_id = alerts(client, analyst)["items"][0]["id"]
-    client.post(f"/api/alerts/{alert_id}/assign", json={}, headers=analyst)
     r = client.post(f"/api/alerts/{alert_id}/escalate", json={"reason": "not sure"}, headers=analyst)
     assert r.status_code == 200
     return analyst, workspace_id, alert_id
@@ -505,10 +608,8 @@ def escalated_alert(client):
 
 def test_analyst_cannot_take_back_their_own_escalation(client):
     analyst, _, alert_id = escalated_alert(client)
-    for status in ("In Progress", "On Hold"):
-        body = {"status": status, "note": "never mind"}
-        r = client.patch(f"/api/alerts/{alert_id}/status", json=body, headers=analyst)
-        assert r.status_code == 409
+    assert assign(client, alert_id, analyst).status_code == 409
+    assert client.post(f"/api/alerts/{alert_id}/release", headers=analyst).status_code == 409
 
 
 def test_analyst_cannot_close_their_own_escalation(client):
@@ -516,6 +617,7 @@ def test_analyst_cannot_close_their_own_escalation(client):
     body = {"disposition": "False Positive", "reason": "looks fine"}
     assert client.post(f"/api/alerts/{alert_id}/close", json=body, headers=analyst).status_code == 409
     senior = add_user(workspace_id, "senior_analyst", "sam@example.com", "Sam")
+    assign(client, alert_id, senior)
     assert client.post(f"/api/alerts/{alert_id}/close", json=body, headers=senior).status_code == 200
 
 
@@ -523,6 +625,7 @@ def test_a_reason_of_only_spaces_is_refused(client):
     owner, analyst, key, _ = setup_workspace(client)
     send(client, key, 1)
     alert_id = alerts(client, analyst)["items"][0]["id"]
+    assign(client, alert_id, analyst)
     body = {"disposition": "False Positive", "reason": "   "}
     assert client.post(f"/api/alerts/{alert_id}/close", json=body, headers=analyst).status_code == 422
     r = client.post(f"/api/alerts/{alert_id}/escalate", json={"reason": "  "}, headers=analyst)
@@ -549,3 +652,141 @@ def test_live_feed_keeps_working_while_logged_in(client, monkeypatch):
         time.sleep(0.6)  # a few checks pass
         send(client, key, 1)
         assert ws.receive_json()["type"] == "alert.created"
+
+
+# ---------- Bug fixes (Dec 2026 bug list) ----------
+
+
+def test_one_bad_flow_does_not_stop_the_rest_of_the_batch_being_scored(client):
+    # Bug 2: 20 attacks gave 20 alerts, the same 20 plus one flow without features gave 0.
+    owner, analyst, key, _ = setup_workspace(client)
+    flows = []
+    for _ in range(5):
+        f = flow()
+        f["features"] = {"x": 1}
+        flows.append(f)
+    bad = flow()
+    bad["features"] = {}  # the sensor could not measure this flow
+    flows.insert(2, bad)
+    r = client.post("/api/flows", json={"flows": flows}, headers={"X-Sensor-Key": key})
+    assert r.status_code == 202
+    assert alerts(client, analyst)["total"] == 5
+
+
+def test_queue_pages_never_run_dry_with_many_alerts(client):
+    # Bug 3: the page joined three lists of at most 200, so later pages were blank.
+    owner, analyst, key, workspace_id = setup_workspace(client)
+    with TestingSession() as db:
+        sensor = db.query(models.Sensor).first()
+        for i in range(260):
+            fr = models.FlowRecord(
+                flow_id=uuid4(), sensor_id=sensor.id, workspace_id=workspace_id, data=flow(),
+            )
+            db.add(fr)
+            db.flush()
+            db.add(models.Alert(
+                workspace_id=workspace_id, flow_pk=fr.id, severity="Low", confidence=0.9,
+                detection_type="Known attack", attack_category="PortScan",
+                status=["New", "In Progress", "Escalated", "Closed"][i % 4], sensor_names=["s"],
+            ))
+        db.commit()
+    seen = []
+    for page in range(1, 5):  # 195 open alerts is four pages of 50
+        body = alerts(client, analyst, open="true", page=page, page_size=50)
+        assert body["total"] == 195  # 260 minus the 65 Closed
+        seen += [a["id"] for a in body["items"]]
+    assert len(seen) == 195 and len(set(seen)) == 195
+    assert all(a["status"] != "Closed" for a in alerts(client, analyst, open="true")["items"])
+    assert len(alerts(client, analyst, open="true", page=4, page_size=50)["items"]) == 45
+    # An explicit status still wins over open=true.
+    assert alerts(client, analyst, status="Closed", open="true")["total"] == 65
+
+
+def test_search_looks_at_values_not_field_names(client):
+    # Bug 8: "src" and "protocol" are field names of the stored flow, so they matched every alert.
+    owner, analyst, key, _ = setup_workspace(client)
+    send(client, key, 1, 2, 3)
+    for word in ("src", "protocol", "features", "dst_ip"):
+        assert alerts(client, analyst, q=word)["total"] == 0, word
+    assert alerts(client, analyst, q="10.0.0.5")["total"] == 3  # an IP value still works
+    assert alerts(client, analyst, q="ssh")["total"] == 1
+    # % and _ are not wildcards, and a NUL character does not crash the query
+    assert alerts(client, analyst, q="%")["total"] == 0
+    assert alerts(client, analyst, q="_")["total"] == 0
+    assert client.get("/api/alerts", params={"q": "a\x00b"}, headers=analyst).status_code == 200
+
+
+def test_custom_rule_is_a_detection_type_filter(client):
+    # Bug 9 (the filter list on the page lacked it): the API accepts it and filters by it.
+    owner, analyst, key, _ = setup_workspace(client)
+    send(client, key, 1, 2)
+    assert alerts(client, analyst, detection_type="Custom rule")["total"] == 0
+    assert alerts(client, analyst, detection_type="Known attack")["total"] == 1
+
+
+def test_odd_input_is_refused_not_a_crash(client):
+    # Bug 5 (alerts part): ids too big for the database, absurd paging, very long searches.
+    owner, analyst, key, _ = setup_workspace(client)
+    send(client, key, 1)
+    for path in ("99999999999999999999", "0", "-1", "2147483648"):
+        assert client.get(f"/api/alerts/{path}", headers=analyst).status_code == 422, path
+        assert client.get(f"/api/alerts/{path}/history", headers=analyst).status_code == 422
+        assert client.post(f"/api/alerts/{path}/assign", headers=analyst).status_code == 422
+    assert client.get("/api/alerts/2147483647", headers=analyst).status_code == 404
+    assert client.get("/api/alerts", params={"page": 10**20}, headers=analyst).status_code == 422
+    assert client.get("/api/alerts", params={"q": "x" * 101}, headers=analyst).status_code == 422
+    # The triage history page has the same limit on its page number.
+    assert client.get("/api/me/triage-history", params={"page": 10**20}, headers=analyst).status_code == 422
+    assert client.get("/api/me/triage-history", params={"page": 100_001}, headers=analyst).status_code == 422
+    assert client.get("/api/me/triage-history", params={"page": 100_000}, headers=analyst).status_code == 200
+    assert client.get("/api/alerts", params={"q": "x" * 100}, headers=analyst).status_code == 200
+
+
+def test_after_the_trial_ends_alerts_can_be_viewed_but_not_triaged(client):
+    # Bug 4: the manual says a workspace is read only once the trial has ended.
+    owner, analyst, key, workspace_id = setup_workspace(client)
+    send(client, key, 1, 2)
+    first, second = [a["id"] for a in alerts(client, analyst)["items"]]
+    assert assign(client, first, analyst).status_code == 200
+    with TestingSession() as db:
+        ws = db.get(models.Workspace, workspace_id)
+        ws.plan = "trial"
+        ws.trial_ends_at = datetime.now(UTC) - timedelta(days=1)
+        db.commit()
+    close = {"disposition": "True Positive", "reason": "x"}
+    for r in (
+        assign(client, second, analyst),
+        client.post(f"/api/alerts/{first}/release", headers=analyst),
+        client.post(f"/api/alerts/{first}/close", json=close, headers=analyst),
+        client.post(f"/api/alerts/{first}/escalate", json={"reason": "x"}, headers=analyst),
+        client.post(f"/api/alerts/{first}/notes", json={"note": "x"}, headers=analyst),
+    ):
+        assert r.status_code == 403 and "trial has ended" in r.json()["detail"]
+    # Viewing still works, and so does a workspace on a plan or a trial that has not ended.
+    assert alerts(client, analyst)["total"] == 2
+    assert client.get(f"/api/alerts/{first}", headers=analyst).status_code == 200
+    with TestingSession() as db:
+        db.get(models.Workspace, workspace_id).plan = "read_only"
+        db.commit()
+    assert assign(client, second, analyst).status_code == 403
+    with TestingSession() as db:
+        ws = db.get(models.Workspace, workspace_id)
+        ws.plan, ws.trial_ends_at = "trial", datetime.now(UTC) + timedelta(days=3)
+        db.commit()
+    assert assign(client, second, analyst).status_code == 200
+
+
+def test_the_locked_alert_query_does_not_join_other_tables():
+    # Bug found in review of PR 66: two people clicking Assign at once both got the alert.
+    # The second request waited for the lock, but the assignee it joined was read from before
+    # the wait, so the alert looked unassigned. The locked query must be a plain read of the alert.
+    from sqlalchemy.dialects import postgresql
+
+    from app.routers.alerts import alert_statement
+
+    locked = str(alert_statement(1, lock=True).compile(dialect=postgresql.dialect()))
+    assert "FOR UPDATE OF alerts" in locked
+    assert "JOIN" not in locked
+    assert alert_statement(1, lock=True).get_execution_options()["populate_existing"] is True
+    # Reading without a lock (viewing an alert) still loads the assignee and flow in one go.
+    assert "JOIN" in str(alert_statement(1).compile(dialect=postgresql.dialect()))

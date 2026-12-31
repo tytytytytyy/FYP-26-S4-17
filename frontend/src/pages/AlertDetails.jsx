@@ -5,7 +5,7 @@ import PageHeader from '../components/PageHeader.jsx'
 import SeverityChip from '../components/SeverityChip.jsx'
 import { useAlertSocket } from '../live.js'
 import {
-  DISPOSITIONS, DispositionChip, REVIEW_ROLES, StatusChip, TRIAGE_ROLES, categoryOf, formatFullTime,
+  DISPOSITIONS, DispositionChip, REVIEW_ROLES, StatusChip, TRIAGE_ROLES, categoryOf, formatFullTime, mayTakeOver,
 } from './alertsShared.jsx'
 
 const PROTOCOLS = { 1: 'ICMP', 6: 'TCP', 17: 'UDP' }
@@ -98,7 +98,7 @@ function EscalateDialog({ alertId, onDone, onClose }) {
       const updated = await api(`/api/alerts/${alertId}/escalate`, {
         method: 'POST', body: { reason: reason.trim() }, auth: true,
       })
-      onDone(updated, 'Alert escalated to a Senior Analyst.')
+      onDone(updated, 'Alert escalated. It now waits for a Senior Analyst or SOC Manager.')
     } catch (err) {
       setError(err.message)
       setBusy(false)
@@ -108,7 +108,7 @@ function EscalateDialog({ alertId, onDone, onClose }) {
   return (
     <Dialog title="Escalate to Senior Analyst" onClose={busy ? () => {} : onClose}>
       <form onSubmit={submit} className="dialog-form">
-        <p className="muted">A Senior Analyst will review this alert. Say what you found and why you need a second opinion.</p>
+        <p className="muted">This assigns the alert to you if it is not yet, then sends it to the escalated queue. The first Senior Analyst or SOC Manager to take it reviews it. Say what you found and why you need a second opinion.</p>
         <div className="field">
           <label htmlFor="esc-reason">Reason</label>
           <textarea id="esc-reason" rows="3" maxLength="1000" value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -120,6 +120,81 @@ function EscalateDialog({ alertId, onDone, onClose }) {
         </div>
       </form>
     </Dialog>
+  )
+}
+
+// Take an escalated alert from another reviewer (UC-SU-35). A reason is needed and goes in the Activity and Audit Log.
+function TakeOverDialog({ alert, onDone, onClose }) {
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function submit(e) {
+    e.preventDefault()
+    if (!reason.trim()) return setError('Enter a reason for taking this over.')
+    setBusy(true)
+    setError('')
+    try {
+      const updated = await api(`/api/alerts/${alert.id}/assign`, {
+        method: 'POST', body: { reason: reason.trim() }, auth: true,
+      })
+      onDone(updated, `You took this alert over from ${alert.assigned_to?.name}.`)
+    } catch (err) {
+      setError(err.message)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog title="Take over this alert" onClose={busy ? () => {} : onClose}>
+      <form onSubmit={submit} className="dialog-form">
+        <p className="muted">{alert.assigned_to?.name} has this alert now. Say why you are taking it over. This is saved in the Activity log and the Audit Log.</p>
+        <div className="field">
+          <label htmlFor="take-reason">Reason</label>
+          <textarea id="take-reason" rows="3" maxLength="1000" value={reason} onChange={(e) => setReason(e.target.value)} />
+        </div>
+        {error && <div className="banner banner-error" role="alert">{error}</div>}
+        <div className="dialog-actions">
+          <button type="button" className="btn" onClick={onClose} disabled={busy}>Cancel</button>
+          <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Taking over…' : 'Take over'}</button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
+// A note on an open alert. It joins the Activity log and cannot be edited or deleted.
+function NoteForm({ alertId, onAdded }) {
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function submit(e) {
+    e.preventDefault()
+    if (!text.trim()) return setError('Write a note first.')
+    setBusy(true)
+    setError('')
+    try {
+      await api(`/api/alerts/${alertId}/notes`, { method: 'POST', body: { note: text.trim() }, auth: true })
+      setText('')
+      onAdded()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="note-form">
+      <label htmlFor="alert-note" className="sr-only">Add note</label>
+      <textarea id="alert-note" rows="2" maxLength="1000" value={text} placeholder="Add a note. It cannot be edited or deleted." onChange={(e) => setText(e.target.value)} />
+      <div className="note-foot">
+        <span className="muted small">{text.length}/1000</span>
+        <button type="submit" className="btn btn-sm" disabled={busy || !text.trim()}>{busy ? 'Adding…' : 'Add note'}</button>
+      </div>
+      {error && <div className="banner banner-error" role="alert">{error}</div>}
+    </form>
   )
 }
 
@@ -141,7 +216,7 @@ export default function AlertDetails() {
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState('')
   const [actionError, setActionError] = useState('')
-  const [dialog, setDialog] = useState(null) // 'close' | 'escalate'
+  const [dialog, setDialog] = useState(null) // 'close' | 'escalate' | 'takeover'
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(() => {
@@ -215,12 +290,17 @@ export default function AlertDetails() {
 
   const isClosed = alert.status === 'Closed'
   const isEscalated = alert.status === 'Escalated'
-  const mine = Boolean(me && alert.assigned_to && alert.assigned_to.id === me.id)
-  const unassigned = !alert.assigned_to
+  const holder = alert.assigned_to
+  const mine = Boolean(me && holder && holder.id === me.id)
   const canTriage = TRIAGE_ROLES.includes(role)
-  const isReviewer = isEscalated && REVIEW_ROLES.includes(role)
-  // An escalated alert waits for a reviewer, even if it is still assigned to me (UC-SU-35).
-  const canChange = canTriage && !isClosed && (isEscalated ? isReviewer : unassigned || mine)
+  const isReviewer = REVIEW_ROLES.includes(role)
+  const isAnalyst = role === 'analyst'
+  // What this person can do right now. Everyone else only views the alert (UC-SU-35).
+  const canAssign = canTriage && !isClosed && !holder && (isEscalated ? isReviewer : true)
+  const canTakeOver = canTriage && isEscalated && isReviewer && holder && !mine && mayTakeOver(role, alert.assigned_role)
+  const canWork = canTriage && !isClosed && mine // close and release need the alert assigned to me
+  const canEscalate = isAnalyst && !isClosed && !isEscalated && (!holder || mine)
+  const canNote = canTriage && !isClosed
   const flow = alert.flow
   const maxImpact = Math.max(0, ...(alert.explanation || []).map((f) => Math.abs(f.impact)))
 
@@ -256,7 +336,10 @@ export default function AlertDetails() {
                 {alert.mitre ? <>{alert.mitre.tactic}: {alert.mitre.technique}</> : <span className="muted">Not mapped</span>}
               </Row>
               <Row label="Seen by sensor">{alert.sensors.length ? alert.sensors.join(', ') : '-'}</Row>
-              <Row label="Assigned to">{alert.assigned_to ? alert.assigned_to.name : <span className="muted">Unassigned</span>}</Row>
+              {isEscalated && <Row label="Escalated by">{alert.escalated_by || '-'}</Row>}
+              <Row label={isEscalated ? 'Taken by' : 'Assigned to'}>
+                {holder ? holder.name : <span className="muted">{isEscalated ? 'Waiting for a reviewer' : 'Unassigned'}</span>}
+              </Row>
             </dl>
           </section>
 
@@ -309,40 +392,41 @@ export default function AlertDetails() {
               <p className="muted">Your role can view alerts but cannot change them.</p>
             )}
 
-            {!isClosed && canTriage && !canChange && (
+            {!isClosed && canTriage && !canAssign && !canTakeOver && !canWork && !canEscalate && (
               <p className="muted">
-                {isEscalated
+                {isEscalated && !holder
                   ? 'This alert is escalated and waits for a Senior Analyst or SOC Manager to review it.'
-                  : `This alert is assigned to ${alert.assigned_to?.name}. Only they can change it.`}
+                  : isEscalated
+                    ? `Taken by ${holder.name}. You can view it, but only they can close or release it.`
+                    : `This alert is assigned to ${holder?.name}. Only they can change it.`}
               </p>
             )}
 
             {actionError && <div className="banner banner-error" role="alert">{actionError}</div>}
 
-            {canChange && (
+            {(canAssign || canTakeOver || canWork || canEscalate) && (
               <div className="action-list">
-                {isReviewer && !mine && (
-                  <p className="muted small">Escalated to a Senior Analyst. Acting on it takes it over from {alert.assigned_to?.name}.</p>
-                )}
-                {unassigned && (
-                  <button type="button" className="btn btn-primary" disabled={busy} onClick={() => act('assign', { method: 'POST' }, 'Alert assigned to you.')}>
+                {canAssign && (
+                  <button type="button" className="btn btn-primary" disabled={busy} onClick={() => act('assign', { method: 'POST' }, isEscalated ? 'You took this escalated alert.' : 'Alert assigned to you.')}>
                     Assign to me
                   </button>
                 )}
-                <button type="button" className="btn btn-primary" disabled={busy} onClick={() => setDialog('close')}>
-                  Close with disposition
-                </button>
-                {alert.status !== 'In Progress' && (
-                  <button type="button" className="btn" disabled={busy} onClick={() => act('status', { method: 'PATCH', body: { status: 'In Progress' } }, 'Status set to In Progress.')}>
-                    Mark In Progress
+                {canTakeOver && (
+                  <button type="button" className="btn btn-primary" disabled={busy} onClick={() => setDialog('takeover')}>
+                    Take over from {holder.name}
                   </button>
                 )}
-                {alert.status !== 'On Hold' && (
-                  <button type="button" className="btn" disabled={busy} onClick={() => act('status', { method: 'PATCH', body: { status: 'On Hold' } }, 'Status set to On Hold.')}>
-                    Put On Hold
+                {canWork && (
+                  <button type="button" className="btn btn-primary" disabled={busy} onClick={() => setDialog('close')}>
+                    Close with disposition
                   </button>
                 )}
-                {!isEscalated && !REVIEW_ROLES.includes(role) && (
+                {canWork && (
+                  <button type="button" className="btn" disabled={busy} onClick={() => act('release', { method: 'POST' }, isEscalated ? 'Alert released back to the escalated queue.' : 'Alert released.')}>
+                    Release
+                  </button>
+                )}
+                {canEscalate && (
                   <button type="button" className="btn" disabled={busy} onClick={() => setDialog('escalate')}>
                     Escalate to Senior Analyst
                   </button>
@@ -354,6 +438,7 @@ export default function AlertDetails() {
           <section className="card panel">
             <h2>Activity</h2>
             {history.length === 0 && <p className="muted small">No activity yet.</p>}
+            {canNote && <NoteForm alertId={alert.id} onAdded={() => api(`/api/alerts/${id}/history`, { auth: true }).then(setHistory).catch(() => {})} />}
             <ol className="timeline">
               {history.map((h, i) => (
                 <li key={i}>
@@ -369,6 +454,7 @@ export default function AlertDetails() {
 
       {dialog === 'close' && <CloseDialog alertId={alert.id} onDone={done} onClose={() => setDialog(null)} />}
       {dialog === 'escalate' && <EscalateDialog alertId={alert.id} onDone={done} onClose={() => setDialog(null)} />}
+      {dialog === 'takeover' && <TakeOverDialog alert={alert} onDone={done} onClose={() => setDialog(null)} />}
     </>
   )
 }

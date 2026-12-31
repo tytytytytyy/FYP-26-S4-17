@@ -6,7 +6,7 @@ import SeverityChip from '../components/SeverityChip.jsx'
 import { useAlertSocket } from '../live.js'
 
 const SEVERITIES = ['Critical', 'High', 'Medium', 'Low']
-const STATUSES = ['New', 'In Progress', 'On Hold', 'Escalated']
+const STATUSES = ['New', 'In Progress', 'Escalated']
 const REFRESH_MS = 5000 // live traffic numbers refresh every 5 seconds
 
 function hourLabel(iso) {
@@ -240,7 +240,7 @@ function DashboardBody({ data, stale }) {
             <h2>Open alerts by status</h2>
           </div>
           {STATUSES.map((s, i) => (
-            <BarRow key={s} label={s} count={data.open_by_status[s] || 0} max={maxStatus} tone={['tone-blue', 'tone-teal', 'tone-grey', 'tone-orange'][i]} />
+            <BarRow key={s} label={s} count={data.open_by_status[s] || 0} max={maxStatus} tone={['tone-blue', 'tone-teal', 'tone-orange'][i]} />
           ))}
         </div>
       </section>

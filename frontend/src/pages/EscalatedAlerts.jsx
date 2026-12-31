@@ -4,7 +4,7 @@ import PageHeader from '../components/PageHeader.jsx'
 import { useAlertSocket } from '../live.js'
 import { AlertTable, Pager, fetchAlerts, useDebouncedReload } from './alertsShared.jsx'
 
-const COLUMNS = ['id', 'severity', 'category', 'source', 'confidence', 'time', 'escalatedBy']
+const COLUMNS = ['id', 'severity', 'category', 'source', 'confidence', 'time', 'escalatedBy', 'takenBy']
 
 // U-10 Review Escalated Alerts (UC-SU-35): alerts an analyst escalated, most severe first.
 export default function EscalatedAlerts() {
@@ -35,7 +35,7 @@ export default function EscalatedAlerts() {
 
   return (
     <>
-      <PageHeader title="Escalated to Me" subtitle="Alerts analysts escalated for a second opinion. Open one to review it and close it." role={role} live={live} />
+      <PageHeader title="Escalated to Me" subtitle="Alerts waiting for a Senior Analyst or above. The first to click Assign to me takes it, and the others can only view it." role={role} live={live} />
 
       <section className="card list-card">
         {error && (
